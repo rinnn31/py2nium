@@ -37,8 +37,9 @@ public class GetElementParentCommand extends CommandHandler {
         AndroidElement parent = element.getParent();
         if(parent != null) {
             String cachedElementId = AndroidDevice.getInstance().getElementsCache().putElement(parent);
-            return new Py2niumResponse(Py2niumResponse.SUCCESS, new ElementModel(cachedElementId), null);
+            return Py2niumResponse.success(cachedElementId);
         }
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+
+        return Py2niumResponse.success(null);
     }
 }

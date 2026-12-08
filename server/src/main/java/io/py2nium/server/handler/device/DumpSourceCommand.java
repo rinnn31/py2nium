@@ -33,14 +33,9 @@ public class DumpSourceCommand extends CommandHandler {
 
     @Override
     protected Py2niumResponse handle(HttpReq request) {
-        try{
-            String dumpedSource = new AxNodeDumpHelper(null, false,
-                    Boolean.parseBoolean(request.getParameter("dumpInvisibleNode"))).toXMLStr();
-            return new Py2niumResponse(Py2niumResponse.SUCCESS, dumpedSource, null);
-        } catch (IOException e) {
-            Logger.e(this.getClass(), "An error occurred while dumping window hierarchy", e);
-            return new Py2niumResponse(Py2niumResponse.INTERNAL_ERROR, null, e);
-        }
+        String dumpedSource = new AxNodeDumpHelper(null, false,
+                Boolean.parseBoolean(request.getParameter("dumpInvisibleNode"))).toXMLStr();
+        return Py2niumResponse.success(dumpedSource);
     }
 
 }

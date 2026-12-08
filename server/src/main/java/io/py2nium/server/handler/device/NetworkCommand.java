@@ -20,7 +20,6 @@ package io.py2nium.server.handler.device;
 import static io.py2nium.server.utils.ModelConverter.toModelAndValidate;
 
 import io.netty.handler.codec.http.HttpMethod;
-import io.py2nium.server.common.exceptions.Py2niumException;
 import io.py2nium.server.handler.CommandHandler;
 import io.py2nium.server.http.HttpReq;
 import io.py2nium.server.http.Py2niumResponse;
@@ -51,7 +50,7 @@ public class NetworkCommand extends CommandHandler {
                         res = WrappedNetworkManager.isAirplaneModeEnabled();
                         break;
                 }
-                return new Py2niumResponse(Py2niumResponse.SUCCESS, res, null);
+                return Py2niumResponse.success(res);
             } else {
                 switch (model.networkType) {
                     case NetworkModel.WIFI:
@@ -59,20 +58,19 @@ public class NetworkCommand extends CommandHandler {
                         if (operationResult && model.enabled && !StringUtils.isNullOrEmpty(model.wifiSsid)) {
                             operationResult = WrappedNetworkManager.connectWifi(model.wifiSsid, model.wifiPassword);
                         }
-                        return new Py2niumResponse(Py2niumResponse.SUCCESS, operationResult, null);
+                        return Py2niumResponse.success(operationResult);
 
                     case NetworkModel.AIRPLANE:
-                        return new Py2niumResponse(Py2niumResponse.SUCCESS, WrappedNetworkManager.toggleAirplaneMode(model.enabled), null);
+                        return Py2niumResponse.success(WrappedNetworkManager.toggleAirplaneMode(model.enabled));
 
                     case NetworkModel.MOBILE_DATA:
-                        return new Py2niumResponse(Py2niumResponse.SUCCESS, WrappedNetworkManager.toggleMobileData(model.enabled), null);
-
+                        return Py2niumResponse.success(WrappedNetworkManager.toggleMobileData(model.enabled));
                     default:
-                        return new Py2niumResponse(Py2niumResponse.INTERNAL_ERROR, null, new Py2niumException("Invalid network type"));
+                        return Py2niumResponse.success(null);
                 }
             }
         } catch (Exception e) {
-            return new Py2niumResponse(Py2niumResponse.INTERNAL_ERROR, null, e);
+            return Py2niumResponse.error(e);
         }
     }
 

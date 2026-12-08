@@ -41,6 +41,6 @@ public class SetTextCommand extends CommandHandler {
         AndroidElement element = AndroidDevice.getInstance().getElementsCache().getElement(elementId);
         element.setText(model.text, model.isAppendMode);
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+        return Py2niumResponse.success(null);
     }
 }

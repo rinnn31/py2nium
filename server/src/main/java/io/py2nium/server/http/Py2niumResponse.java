@@ -17,61 +17,82 @@
 
 package io.py2nium.server.http;
 
-import androidx.annotation.NonNull;
-
 import com.google.gson.annotations.SerializedName;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import io.netty.handler.codec.http.FullHttpResponse;
+import io.py2nium.server.common.exceptions.Py2niumException;
 import io.py2nium.server.utils.ModelConverter;
 
 public class Py2niumResponse {
-    public static final int SUCCESS = 0;
-    public static final int PREPROCESSING_ERROR = -1;
-    public static final int INTERNAL_ERROR = -2;
-    
-    private final Integer status;
+    private final boolean success;
     private final Object data;
-    private final Error error;
+    private final Throwable throwable;
 
-    public Py2niumResponse(int status, Object data, Throwable thr) {
-        this.status = status;
+    public Py2niumResponse(boolean success, Object data, Throwable throwable) {
+        this.success = success;
         this.data = data;
-        if(thr != null) {
-            this.error = new Error();
-            this.error.errorType = thr.getClass().getSimpleName();
-            this.error.errorMessage = thr.getMessage();
-        } else {
-            error = null;
-        }
+        this.throwable = throwable;
     }
 
-    public Py2niumResponse(Object data) {
-        this(SUCCESS, data, null);
+    public static Py2niumResponse success(Object data) {
+        return new Py2niumResponse(true, data, null);
     }
 
-    public Integer getStatus() {
-        return status;
+    public static Py2niumResponse error(Throwable throwable) {
+        return new Py2niumResponse(false, null, throwable);
+    }
+
+    public boolean isSuccess() {
+        return success;
     }
 
     public Object getData() {
         return data;
     }
 
-    public Error getError() {
-        return error;
+    public Throwable getThrowable() {
+        return throwable;
+    }
+
+    public void writeTo(FullHttpResponse response) {
+        response.headers().set("Content-Type", "application/json");
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("success", success);
+        body.put("data", data);
+        if (throwable != null) {
+            Error error = new Error();
+            error.errorMessage = throwable.getMessage();
+            error.errorType = throwable.getClass().getName();
+
+            if (throwable instanceof Py2niumException) {
+                Py2niumException py2niumException = (Py2niumException) throwable;
+                error.metadata = py2niumException.getMetadata();
+
+                response.setStatus(py2niumException.getHttpStatus());
+            } else {
+                response.setStatus(io.netty.handler.codec.http.HttpResponseStatus.INTERNAL_SERVER_ERROR);
+            }
+
+            body.put("error", error);
+        }
+
+        String json = ModelConverter.toJson(body);
+        response.content().writeBytes(json.getBytes());
+        response.headers().set("Content-Length", response.content().readableBytes());
     }
 
     public static class Error {
         @SerializedName("error_message")
         public String errorMessage;
+
         @SerializedName("error_type")
         public String errorType;
-    }
 
-    public void writeTo(@NonNull FullHttpResponse response) {
-        response.headers().set("Content-Type", "application/json");
-        String json = ModelConverter.toJson(this);
-        response.content().writeBytes(json.getBytes());
-        response.headers().set("Content-Length", response.content().readableBytes());
+        @SerializedName("metadata")
+        public Map<String, Object> metadata;
     }
 }

@@ -40,6 +40,6 @@ public class PinchCloseCommand extends CommandHandler {
         AndroidElement element = AndroidDevice.getInstance().getElementsCache().getElement(elementId);
         element.pinchClose(model.percent, model.speed);
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+        return Py2niumResponse.success(null);
     }
 }

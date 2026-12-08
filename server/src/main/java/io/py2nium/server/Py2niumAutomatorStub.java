@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat;
 import io.netty.handler.codec.http.HttpMethod;
 import io.py2nium.server.core.Py2niumService;
 import io.py2nium.server.core.UiAutomatorWrapper;
+import io.py2nium.server.handler.PingCommand;
 import io.py2nium.server.handler.apps.GetApplicationInfoCommand;
 import io.py2nium.server.handler.apps.GetPackagesCommand;
 import io.py2nium.server.handler.apps.InstallAppCommand;
@@ -76,6 +77,8 @@ public class Py2niumAutomatorStub {
     }
 
     private void initHandler() {
+        mHttpServer.addHandler(new PingCommand("/ping", HttpMethod.GET));
+
         mHttpServer.addHandler(new GetApplicationInfoCommand("/app/info", HttpMethod.POST));
         mHttpServer.addHandler(new GetPackagesCommand("/app/packages", HttpMethod.GET));
         mHttpServer.addHandler(new InstallAppCommand("/app/install", HttpMethod.POST));

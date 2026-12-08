@@ -33,6 +33,6 @@ public class DeleteCommand extends CommandHandler {
         String elementId = request.getExtraData(":element");
 
         AndroidDevice.getInstance().getElementsCache().remove(elementId);
-        return new Py2niumResponse(Py2niumResponse.SUCCESS,null, null);
+        return Py2niumResponse.success(null);
     }
 }

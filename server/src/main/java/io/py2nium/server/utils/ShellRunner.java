@@ -54,10 +54,14 @@ public class ShellRunner {
         }
     }
 
-    public static String exec(String command) throws IOException {
+    public static String exec(String command) {
         String scriptPath = createScript(command);
-        String ret = UiAutomatorWrapper.getUiDevice().executeShellCommand("sh " + scriptPath);
-        UiAutomatorWrapper.getUiDevice().executeShellCommand("rm -f " + scriptPath);
-        return ret;
+        try {
+            return UiAutomatorWrapper.getUiDevice()
+                    .executeShellCommand("ret=$(sh " + scriptPath + "); rm -f " + scriptPath + "; echo \"$ret\"");
+        } catch (IOException e) {
+            Logger.e(ShellRunner.class, "Failed to execute shell command", e);
+            throw new RuntimeException(e);
+        }
     }
 }

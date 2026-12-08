@@ -35,7 +35,6 @@ public class PerformGlobalActionCommand extends CommandHandler {
         if(StringUtils.isNullOrEmpty(action)) {
             action = "0";
         }
-        return new Py2niumResponse(Py2niumResponse.SUCCESS,
-                UiAutomatorWrapper.getUiAutomation().performGlobalAction(Integer.parseInt(action)), null);
+        return Py2niumResponse.success(UiAutomatorWrapper.getUiAutomation().performGlobalAction(Integer.parseInt(action)));
     }
 }

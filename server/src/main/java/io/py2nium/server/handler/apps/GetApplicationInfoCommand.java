@@ -22,6 +22,7 @@ import static io.py2nium.server.utils.ModelConverter.toModelAndValidate;
 import android.content.pm.PackageManager;
 
 import io.netty.handler.codec.http.HttpMethod;
+import io.py2nium.server.common.exceptions.InvalidInputException;
 import io.py2nium.server.handler.CommandHandler;
 import io.py2nium.server.http.HttpReq;
 import io.py2nium.server.http.Py2niumResponse;
@@ -39,9 +40,9 @@ public class GetApplicationInfoCommand extends CommandHandler {
         GetAppInfoModel model = toModelAndValidate(request.getBody(), GetAppInfoModel.class);
         try {
             AppInfo appInfo = WrappedPackageManager.getApplicationInfo(model.packageName, model.shouldDumpInfo);
-            return new Py2niumResponse(Py2niumResponse.SUCCESS, appInfo, null);
+            return Py2niumResponse.success(appInfo);
         } catch (PackageManager.NameNotFoundException e) {
-            return new Py2niumResponse(Py2niumResponse.INTERNAL_ERROR, null, e);
+            throw new InvalidInputException("Package not found: " + model.packageName);
         }
 
     }

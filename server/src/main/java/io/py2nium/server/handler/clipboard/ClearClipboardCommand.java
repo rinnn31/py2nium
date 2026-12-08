@@ -32,6 +32,6 @@ public class ClearClipboardCommand extends CommandHandler {
     @Override
     protected Py2niumResponse handle(HttpReq request) {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(WrappedClipboardManager::clearClipboard);
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+        return Py2niumResponse.success(null);
     }
 }

@@ -42,7 +42,8 @@ public class GetAttributeCommand extends CommandHandler {
         if(attribute == null) throw new InvalidInputException(String.format("Can not find attribute with name '%s'", attributeName));
 
         AndroidElement element = AndroidDevice.getInstance().getElementsCache().getElement(elementId);
+        Object value = element.getAttributeValue(attribute);
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, element.getAttributeValue(attribute), null);
+        return Py2niumResponse.success(value);
     }
 }

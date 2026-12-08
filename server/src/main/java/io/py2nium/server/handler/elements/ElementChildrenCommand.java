@@ -53,15 +53,17 @@ public class ElementChildrenCommand extends CommandHandler {
                     String cachedElementId = elementsCache.putElement(child);
                     result.add(new ElementModel(cachedElementId));
                 }
-                return new Py2niumResponse(Py2niumResponse.SUCCESS, result, null);
+                return Py2niumResponse.success(result);
+
             case "get":
                 int index = Integer.parseInt(request.getParameter("index", "0"));
                 AndroidElement child = element.getChild(index);
                 String cachedElementId = elementsCache.putElement(child);
 
-                return new Py2niumResponse(Py2niumResponse.SUCCESS, new ElementModel[]{new ElementModel(cachedElementId)}, null);
+                return Py2niumResponse.success(new ElementModel[]{new ElementModel(cachedElementId)});
             case "count":
-                return new Py2niumResponse(Py2niumResponse.SUCCESS, element.getChildCount(), null);
+                return Py2niumResponse.success(element.getChildCount());
+
             default:
                 throw new InvalidInputException("Invalid query");
         }

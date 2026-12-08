@@ -44,6 +44,7 @@ public class ClickCommand extends CommandHandler {
         } else {
             gestureController.click(model.toPoint());
         }
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+
+        return Py2niumResponse.success(null);
     }
 }

@@ -45,6 +45,7 @@ public class SwipeCommand extends CommandHandler {
         } else {
             gestureController.drag(model.getStartPoint(), model.getEndPoint(), model.speed);
         }
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+
+        return Py2niumResponse.success(null);
     }
 }

@@ -43,8 +43,6 @@ public class SendKeysCommand extends CommandHandler {
         }
 
         int metaState = model.metaState == null ? 0 : model.metaState;
-        boolean ret = ic.sendKeys(keyCodes, metaState);
-
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, ret, null);
+        return Py2niumResponse.success(ic.sendKeys(keyCodes, metaState));
     }
 }

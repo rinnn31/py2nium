@@ -43,6 +43,6 @@ public class ClickCommand extends CommandHandler {
         AndroidElement element = AndroidDevice.getInstance().getElementsCache().getElement(elementId);
         element.click(model.xOffset, model.yOffset, model.duration);
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+        return Py2niumResponse.success(null);
     }
 }

@@ -40,6 +40,6 @@ public class FlingCommand extends CommandHandler {
         AndroidElement element = AndroidDevice.getInstance().getElementsCache().getElement(elementId);
         boolean ret = element.fling(model.getDirection(), model.speed);
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, ret,null);
+        return Py2niumResponse.success(ret);
     }
 }

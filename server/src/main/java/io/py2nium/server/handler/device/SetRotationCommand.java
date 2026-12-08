@@ -37,15 +37,12 @@ public class SetRotationCommand extends CommandHandler {
     protected Py2niumResponse handle(HttpReq request) {
         RotationModel model = toModelAndValidate(request.getBody(), RotationModel.class);
         AndroidDevice device = AndroidDevice.getInstance();
-        try {
-            if(model.displayId == null || model.displayId == 0) {
-                device.setRotation(model.rotation);
-            } else {
-                device.setRotation(model.rotation, model.displayId);
-            }
-            return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
-        } catch (RemoteException e) {
-            return new Py2niumResponse(Py2niumResponse.INTERNAL_ERROR, null, e);
+
+        if(model.displayId == null || model.displayId == 0) {
+            device.setRotation(model.rotation);
+        } else {
+            device.setRotation(model.rotation, model.displayId);
         }
+        return Py2niumResponse.success(null);
     }
 }

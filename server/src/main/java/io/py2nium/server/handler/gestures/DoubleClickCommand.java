@@ -41,6 +41,6 @@ public class DoubleClickCommand extends CommandHandler {
                 AndroidDevice.getInstance().getGestureController(model.displayId);
         gestureController.doubleClick(model.toPoint());
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+        return Py2niumResponse.success(null);
     }
 }

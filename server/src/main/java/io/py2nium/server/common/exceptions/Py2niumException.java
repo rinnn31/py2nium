@@ -17,6 +17,10 @@
 
 package io.py2nium.server.common.exceptions;
 
+import java.util.Map;
+
+import io.netty.handler.codec.http.HttpResponseStatus;
+
 public class Py2niumException extends RuntimeException{
     public Py2niumException(String message) {
         super(message);
@@ -26,5 +30,11 @@ public class Py2niumException extends RuntimeException{
         super(message, cause);
     }
 
+    public HttpResponseStatus getHttpStatus() {
+        return HttpResponseStatus.INTERNAL_SERVER_ERROR;
+    }
 
+    public Map<String, Object> getMetadata() {
+        return null;
+    }
 }

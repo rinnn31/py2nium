@@ -34,7 +34,7 @@ public class RefreshCommand extends CommandHandler {
         String elementId = request.getExtraData(":element");
         AndroidElement element = AndroidDevice.getInstance().getElementsCache().getElement(elementId);
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, element.refresh(), null);
+        return Py2niumResponse.success(element.refresh());
 
     }
 }

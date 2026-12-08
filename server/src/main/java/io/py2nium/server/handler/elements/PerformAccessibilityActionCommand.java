@@ -37,6 +37,6 @@ public class PerformAccessibilityActionCommand extends CommandHandler {
         AccessibilityActionModel actionModel = ModelConverter.toModelAndValidate(request.getBody(), AccessibilityActionModel.class);
 
         AndroidElement element = AndroidDevice.getInstance().getElementsCache().getElement(elementId);
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, element.performAction(actionModel.action, actionModel.args), null);
+        return Py2niumResponse.success(element.performAction(actionModel.action, actionModel.args));
     }
 }

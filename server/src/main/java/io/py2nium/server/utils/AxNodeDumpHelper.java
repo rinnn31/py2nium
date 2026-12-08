@@ -83,10 +83,12 @@ public class AxNodeDumpHelper {
                 buildChild(serializer, elementList.get(i));
             }
 
+
             serializer.endTag(NAMESPACE, "hierarchy");
             serializer.endDocument();
         } catch (IOException e) {
-            e.printStackTrace();
+            Logger.e(AxNodeDumpHelper.class, "Failed to dump xml to stream", e);
+            throw new RuntimeException(e);
         }
         return buildStream;
     }
@@ -117,10 +119,13 @@ public class AxNodeDumpHelper {
         serializer.endTag("", (String)element.getAttributeValue(Attribute.CLASS));
     }
 
-    public String toXMLStr() throws IOException {
-
+    public String toXMLStr() {
         try(ByteArrayOutputStream buildStream = (ByteArrayOutputStream) toStream()) {
             return buildStream.toString("UTF-8");
+        } catch (IOException e) {
+            Logger.e(AxNodeDumpHelper.class, "Failed to convert stream to string", e);
+            throw new RuntimeException(e);
         }
+
     }
 }

@@ -43,6 +43,6 @@ public class DragCommand extends CommandHandler {
             element.drag(targetElement.getCenter(), model.speed);
         } else element.drag(model.toPoint(), model.speed);
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null,null);
+        return Py2niumResponse.success(null);
     }
 }

@@ -56,6 +56,6 @@ public class FindElementCommand extends CommandHandler {
             result.add(new ElementModel(cachedElementId));
         }
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, result, null);
+        return Py2niumResponse.success(result);
     }
 }

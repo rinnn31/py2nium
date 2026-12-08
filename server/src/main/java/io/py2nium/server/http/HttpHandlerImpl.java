@@ -29,13 +29,14 @@ import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
+import io.py2nium.server.BuildConfig;
 import io.py2nium.server.common.exceptions.UnknowPathException;
 import io.py2nium.server.handler.CommandHandler;
 import io.py2nium.server.utils.Logger;
 import io.py2nium.server.utils.StringUtils;
 
 public class HttpHandlerImpl extends ChannelInboundHandlerAdapter {
-    private static final String API_PREFIX = "/py2nium/hub/";
+    private static final String API_PREFIX = "/py2nium/";
 
     private final List<CommandHandler> mHandlersList;
     public HttpHandlerImpl(List<CommandHandler> handlersList) {
@@ -97,25 +98,35 @@ public class HttpHandlerImpl extends ChannelInboundHandlerAdapter {
             String path = Uri.parse(uri).getPath();
             Logger.i(this.getClass(), String.format("Handling request: %s -> %s", request.method().name(), uri));
 
-            Py2niumResponse py2Response = null;
             if(StringUtils.isNullOrEmpty(path) || !path.startsWith(API_PREFIX)) {
-                py2Response = new Py2niumResponse(Py2niumResponse.PREPROCESSING_ERROR, null, new UnknowPathException("Path must be started with " + API_PREFIX));
+                Py2niumResponse.error(new UnknowPathException("Path must be started with " + API_PREFIX)).writeTo(response);
             } else {
                 path = path.substring(API_PREFIX.length());
-                CommandHandler handler = getHandler(path, request.method());
-                if(handler != null) {
-                    HttpReq req = new HttpReq(request);
-                    extractUrlParams(path, handler.getMappedPath(), req);
-                    py2Response = handler.safeHandle(req);
+
+                // Check ping pong request
+                if ("ping".equals(path)) {
+                    response.content().writeBytes("pong".getBytes());
+                    response.headers().set("Content-Length", response.content().readableBytes());
+                    response.headers().set("Content-Type", "text/plain");
                 } else {
-                    Logger.i(this.getClass(), String.format("Cannot find handler for query: %s -> %s", request.method().name(), uri));
-                    py2Response = new Py2niumResponse(Py2niumResponse.PREPROCESSING_ERROR, null, new UnknowPathException("Cannot find handler for path:" + uri));
+
+                    CommandHandler handler = getHandler(path, request.method());
+
+                    if (handler != null) {
+                        HttpReq req = new HttpReq(request);
+                        extractUrlParams(path, handler.getMappedPath(), req);
+                        handler.safeHandle(req).writeTo(response);
+                    } else {
+                        Logger.i(this.getClass(), String.format("Cannot find handler for query: %s -> %s", request.method().name(), uri));
+                        Py2niumResponse.error(new UnknowPathException("Cannot find handler for path:" + uri)).writeTo(response);
+                    }
                 }
             }
 
-            py2Response.writeTo(response);
-            ctx.write(response);
+            // Include server api version to response header
+            response.headers().add("X-Api-Version", BuildConfig.VERSION_NAME);
 
+            ctx.writeAndFlush(response);
         }
     }
 
@@ -130,6 +141,4 @@ public class HttpHandlerImpl extends ChannelInboundHandlerAdapter {
         ctx.close();
         super.exceptionCaught(ctx, cause);
     }
-
-
 }

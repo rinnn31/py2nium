@@ -48,6 +48,6 @@ public class MakeToastCommand extends CommandHandler {
             }
         });
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+        return Py2niumResponse.success(null);
     }
 }

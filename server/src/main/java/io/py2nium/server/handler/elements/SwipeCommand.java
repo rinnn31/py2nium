@@ -39,6 +39,7 @@ public class SwipeCommand extends CommandHandler {
 
         AndroidElement element = AndroidDevice.getInstance().getElementsCache().getElement(elementId);
         element.swipe(model.getDirection(), model.percent, model.speed);
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+
+        return Py2niumResponse.success(null);
     }
 }

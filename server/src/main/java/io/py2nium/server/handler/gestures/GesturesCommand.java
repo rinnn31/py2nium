@@ -53,6 +53,6 @@ public class GesturesCommand extends CommandHandler {
                     break;
             }
         }
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+        return Py2niumResponse.success(null);
     }
 }

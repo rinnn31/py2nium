@@ -19,25 +19,20 @@ package io.py2nium.server.model;
 
 import android.app.UiAutomation;
 import android.os.Build;
-import android.os.RemoteException;
 import android.util.SparseArray;
 import android.view.Display;
 import android.view.accessibility.AccessibilityWindowInfo;
 
 import androidx.annotation.Nullable;
 import androidx.test.uiautomator.UiDevice;
-import androidx.test.uiautomator.Until;
 
 import java.lang.reflect.Method;
 import java.util.List;
-import java.util.concurrent.TimeoutException;
 
 import io.py2nium.server.core.InteractionController;
 import io.py2nium.server.core.UiAutomatorWrapper;
 import io.py2nium.server.core.gestures.GestureController;
-import io.py2nium.server.model.api.ByModel;
-import io.py2nium.server.model.api.RotationModel;
-import io.py2nium.server.utils.AxEventHelper;
+import io.py2nium.server.utils.Logger;
 import io.py2nium.server.utils.ReflectionUtils;
 
 public class AndroidDevice {
@@ -75,7 +70,7 @@ public class AndroidDevice {
             getDisplayByIdMethod.setAccessible(true);
             display =  (Display) getDisplayByIdMethod.invoke(mUiDevice, displayId);
         } catch (Exception e) {
-            e.printStackTrace();
+            Logger.e(AndroidDevice.class, "Failed to get display by id: " + displayId, e);
         }
         return display;
     }
@@ -112,13 +107,13 @@ public class AndroidDevice {
         return new GestureController(getNativeGestureController());
     }
 
-    public void setRotation(int rotation) throws RemoteException {
+    public void setRotation(int rotation) {
         mUiAutomation.setRotation(rotation);
         Method waitRotationFinishMethod = ReflectionUtils.getMethod(UiDevice.class, "waitRotationComplete", int.class, int.class);
         ReflectionUtils.invokeMethod(waitRotationFinishMethod, mUiDevice, rotation, Display.DEFAULT_DISPLAY);
     }
 
-    public void setRotation(int rotation, int displayId) throws RemoteException {
+    public void setRotation(int rotation, int displayId) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Method rotateWithCommand = ReflectionUtils.getMethod(UiDevice.class, "rotateWithCommand", int.class, int.class);
             ReflectionUtils.invokeMethod(rotateWithCommand, mUiDevice, rotation, displayId);

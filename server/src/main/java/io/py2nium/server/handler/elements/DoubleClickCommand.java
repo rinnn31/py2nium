@@ -42,6 +42,6 @@ public class DoubleClickCommand extends CommandHandler {
         AndroidElement element = AndroidDevice.getInstance().getElementsCache().getElement(elementId);
         element.doubleClick(model.xOffset, model.yOffset);
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, null, null);
+        return Py2niumResponse.success(null);
     }
 }

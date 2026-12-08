@@ -35,13 +35,9 @@ public class ExecuteShellCommand extends CommandHandler {
     protected Py2niumResponse handle(HttpReq request){
 
         ExecuteShellModel model = toModelAndValidate(request.getBody(), ExecuteShellModel.class);
-        try {
-            String result = ShellRunner.exec(model.cmd);
-            return new Py2niumResponse(Py2niumResponse.SUCCESS, result, null);
-        } catch (Exception e) {
-            e.printStackTrace();
-            return new Py2niumResponse(Py2niumResponse.INTERNAL_ERROR, null, e);
-        }
+        String result = ShellRunner.exec(model.cmd);
+
+        return Py2niumResponse.success(result);
     }
 
 }

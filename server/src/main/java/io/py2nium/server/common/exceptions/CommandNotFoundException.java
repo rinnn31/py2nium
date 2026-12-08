@@ -17,10 +17,17 @@
 
 package io.py2nium.server.common.exceptions;
 
+import io.netty.handler.codec.http.HttpResponseStatus;
+
 public class CommandNotFoundException extends Py2niumException {
 
     public CommandNotFoundException(String commandName) {
         super("Cannot find command with name: " + commandName);
+    }
+
+    @Override
+    public HttpResponseStatus getHttpStatus() {
+        return HttpResponseStatus.NOT_FOUND;
     }
 
 }

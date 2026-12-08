@@ -29,9 +29,10 @@ public class GetPackagesCommand extends CommandHandler {
     public GetPackagesCommand(String uri, HttpMethod... methods) {
         super(uri, methods);
     }
+
     @Override
     protected Py2niumResponse handle(HttpReq request) {
-        List<String> lstPackages = WrappedPackageManager.getPackages(0);
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, lstPackages, null);
+        List<String> packages = WrappedPackageManager.getPackages(0);
+        return Py2niumResponse.success(packages);
     }
 }

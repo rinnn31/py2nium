@@ -35,6 +35,6 @@ public class WaitEventCommand extends CommandHandler {
         EventWaitModel model = ModelConverter.toModelAndValidate(request.getBody(), EventWaitModel.class);
 
         boolean ret = AxEventHelper.getInstance().waitForEvent(model.eventId, model.timeout);
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, ret, null);
+        return Py2niumResponse.success(ret);
     }
 }

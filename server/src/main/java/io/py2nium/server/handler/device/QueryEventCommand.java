@@ -56,6 +56,6 @@ public class QueryEventCommand extends CommandHandler {
             result.add(EventModel.fromAccessibilityEvent(event));
         }
 
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, result, null);
+        return Py2niumResponse.success(result);
     }
 }

@@ -36,7 +36,7 @@ public class SetClipboardCommand extends CommandHandler {
         ClipBoardModel model = toModelAndValidate(request.getBody(), ClipBoardModel.class);
 
         boolean ret = WrappedClipboardManager.setContent(model);
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, ret, null);
+        return Py2niumResponse.success(ret);
     }
 
 }

@@ -53,21 +53,17 @@ public class TakeScreenshotCommand extends CommandHandler {
     protected Py2niumResponse handle(HttpReq request) {
         TakeScreenshotModel model = toModelAndValidate(request.getBody(), TakeScreenshotModel.class);
 
-        try {
-            Rect cropArea = null;
-            if(model.cropArea != null) {
-                cropArea = new Rect(model.cropArea[0], model.cropArea[1], model.cropArea[2], model.cropArea[3]);
-            }
-            ScreenshotHelper.CompressParams compressParams = new ScreenshotHelper.CompressParams(model.format, model.quality, model.scale);
-            if(model.savePath != null) {
-                ScreenshotHelper.takeScreenshotAndSave(compressParams, cropArea, model.savePath, model.displayId);
-                return new Py2niumResponse(Py2niumResponse.SUCCESS, null,null);
-            } else {
-                String encodedScreenshot = ScreenshotHelper.takeEncodedScreenshot(compressParams, cropArea, model.displayId);
-                return new Py2niumResponse(Py2niumResponse.SUCCESS, encodedScreenshot, null);
-            }
-        } catch (IOException e) {
-            return new Py2niumResponse(Py2niumResponse.INTERNAL_ERROR, null, e);
+        Rect cropArea = null;
+        if(model.cropArea != null) {
+            cropArea = new Rect(model.cropArea[0], model.cropArea[1], model.cropArea[2], model.cropArea[3]);
+        }
+        ScreenshotHelper.CompressParams compressParams = new ScreenshotHelper.CompressParams(model.format, model.quality, model.scale);
+        if(model.savePath != null) {
+            ScreenshotHelper.takeScreenshotAndSave(compressParams, cropArea, model.savePath, model.displayId);
+            return Py2niumResponse.success(null);
+        } else {
+            String encodedScreenshot = ScreenshotHelper.takeEncodedScreenshot(compressParams, cropArea, model.displayId);
+            return Py2niumResponse.success(encodedScreenshot);
         }
 
     }

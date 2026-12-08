@@ -39,8 +39,6 @@ public class SendKeyCommand extends CommandHandler {
         InteractionController ic = AndroidDevice.getInstance().getInteractionController();
         int keyCode = model.keyCode;
         int metaState = model.metaState == null ? 0 : model.metaState;
-        boolean ret = ic.sendKey(keyCode, metaState);
-
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, ret, null);
+        return Py2niumResponse.success(ic.sendKey(keyCode, metaState));
     }
 }

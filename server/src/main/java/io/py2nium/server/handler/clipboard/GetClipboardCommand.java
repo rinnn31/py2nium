@@ -32,6 +32,6 @@ public class GetClipboardCommand extends CommandHandler {
     @Override
     protected Py2niumResponse handle(HttpReq request) {
         ClipBoardModel ret = WrappedClipboardManager.getContent();
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, ret, null);
+        return Py2niumResponse.success(ret);
     }
 }

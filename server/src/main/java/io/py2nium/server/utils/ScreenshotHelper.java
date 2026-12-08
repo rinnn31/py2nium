@@ -119,12 +119,13 @@ public class ScreenshotHelper {
                 screenshot = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.length);
             } catch (Exception e) {
                 Logger.e(ScreenshotHelper.class, "An error occurred while taking screenshot", e);
+                throw new RuntimeException(e);
             } finally {
                 if(pfd != null) {
                     try {
                         pfd.close();
-                    } catch (IOException e) {
-                        e.printStackTrace();
+                    } catch (IOException ignore) {
+                        // ignored
                     }
                 }
             }
@@ -159,7 +160,7 @@ public class ScreenshotHelper {
         return processedScreenshot;
     }
 
-    public static void takeScreenshotAndSave(CompressParams compressParams, @Nullable Rect cropArea, String path, @Nullable Integer displayId) throws IOException {
+    public static void takeScreenshotAndSave(CompressParams compressParams, @Nullable Rect cropArea, String path, @Nullable Integer displayId) {
         Bitmap screenshot = takeScreenshot(cropArea, displayId);
 
         // check file exist
@@ -169,7 +170,7 @@ public class ScreenshotHelper {
                 file.createNewFile();
             } catch (IOException e) {
                 Logger.e(ScreenshotHelper.class, "An error occurred while creating file: " + path, e);
-                throw e;
+                throw new RuntimeException(e);
             }
         }
 
@@ -177,7 +178,7 @@ public class ScreenshotHelper {
             os.write(compress(screenshot, compressParams));
         } catch (IOException e) {
             Logger.e(ScreenshotHelper.class, "An error occurred while saving screenshot to file: " + path, e);
-            throw e;
+            throw new RuntimeException(e);
         } finally {
             screenshot.recycle();
         }

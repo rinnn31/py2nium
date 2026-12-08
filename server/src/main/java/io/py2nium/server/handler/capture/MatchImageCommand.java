@@ -31,6 +31,6 @@ public class MatchImageCommand extends CommandHandler {
     @Override
     protected Py2niumResponse handle(HttpReq request) {
         MatchImageModel model = toModelAndValidate(request.getBody(), MatchImageModel.class);
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, ImageLocator.matchImage(model), null);
+        return Py2niumResponse.success(ImageLocator.matchImage(model));
     }
 }

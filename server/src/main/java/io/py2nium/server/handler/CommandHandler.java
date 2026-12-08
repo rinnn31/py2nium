@@ -24,6 +24,7 @@ import io.py2nium.server.common.exceptions.InvalidInputException;
 import io.py2nium.server.common.exceptions.Py2niumException;
 import io.py2nium.server.http.HttpReq;
 import io.py2nium.server.http.Py2niumResponse;
+import io.py2nium.server.utils.Logger;
 
 public abstract class CommandHandler {
 
@@ -40,16 +41,16 @@ public abstract class CommandHandler {
         try
         {
             if (!isMethodSupported(request.getMethod())) {
-                return new Py2niumResponse(Py2niumResponse.PREPROCESSING_ERROR, null,
-                        new Py2niumException(String.format("This api doesn't support %s method. Use %s instead.",
+                return Py2niumResponse.error(new Py2niumException(String.format("This api doesn't support %s method. Use %s instead.",
                                         request.getMethod().name(), Arrays.toString(supportedMethods))));
             }
-            return handle(request);
-        } catch (InvalidInputException e) {
-            return new Py2niumResponse(Py2niumResponse.PREPROCESSING_ERROR, null, e);
+            return Py2niumResponse.success(handle(request));
+
         } catch (Exception e) {
-            e.printStackTrace();
-            return new Py2niumResponse(Py2niumResponse.INTERNAL_ERROR, null, e);
+            if (!(e instanceof Py2niumException)) {
+                Logger.e(CommandHandler.class, "Got unexpected error", e);
+            }
+            return Py2niumResponse.error(e);
         }
     }
 

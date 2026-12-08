@@ -17,9 +17,16 @@
 
 package io.py2nium.server.common.exceptions;
 
+import io.netty.handler.codec.http.HttpResponseStatus;
+
 public class InvalidInputException extends Py2niumException {
 
     public InvalidInputException(String message) {
         super(message);
+    }
+
+    @Override
+    public HttpResponseStatus getHttpStatus() {
+        return HttpResponseStatus.BAD_REQUEST;
     }
 }

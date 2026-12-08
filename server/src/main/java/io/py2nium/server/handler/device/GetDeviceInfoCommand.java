@@ -31,7 +31,6 @@ public class GetDeviceInfoCommand extends CommandHandler {
 
     @Override
     protected Py2niumResponse handle(HttpReq request) {
-        DeviceInfoModel model = DeviceUtils.getDeviceInfo();
-        return new Py2niumResponse(Py2niumResponse.SUCCESS, model, null);
+        return Py2niumResponse.success(DeviceUtils.getDeviceInfo());
     }
 }
