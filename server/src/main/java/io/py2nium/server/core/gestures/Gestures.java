@@ -30,18 +30,39 @@ import androidx.test.uiautomator.UiObject2;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
 
 import io.py2nium.server.utils.ReflectionUtils;
 
 public class Gestures {
-    private final Class<?> wrappedClass;
+    private static final Class<?> WRAPPED_CLASS = ReflectionUtils.getClass("androidx.test.uiautomator.Gestures");
+    private static final Method DRAG_METHOD = getMethod(
+            WRAPPED_CLASS, "drag",
+            Point.class, Point.class, int.class, int.class
+    );
+    private static final Method SWIPE_METHOD = getMethod(
+            WRAPPED_CLASS, "swipe",
+            Point.class, Point.class, int.class, int.class
+    );
+    private static final Method SWIPE_RECT_METHOD = getMethod(
+            WRAPPED_CLASS, "swipeRect",
+            Rect.class, Direction.class, float.class, int.class, int.class
+    );
+    private static final Method PINCH_CLOSE_METHOD = getMethod(
+            WRAPPED_CLASS, "pinchClose",
+            Rect.class, float.class, int.class, int.class
+    );
+    private static final Method PINCH_OPEN_METHOD = getMethod(
+            WRAPPED_CLASS, "pinchOpen",
+            Rect.class, float.class, int.class, int.class
+    );
+    private static final ConcurrentHashMap<String, Integer> BASE_SPEED_CACHE = new ConcurrentHashMap<>();
+
     private final int displayId;
 
     Gestures(int displayId) {
         this.displayId = displayId;
-        this.wrappedClass = ReflectionUtils.getClass("androidx.test.uiautomator.Gestures");
     }
 
     public int getDisplayId() {
@@ -49,58 +70,36 @@ public class Gestures {
     }
 
     public PointerGesture drag(Point start, Point end, int speed) {
-        Method dragMethod = getMethod(
-                wrappedClass, "drag",
-                Point.class, Point.class, int.class, int.class
-        );
-        return new PointerGesture(invokeMethod(dragMethod, wrappedClass, start, end, speed, displayId));
+        return new PointerGesture(invokeMethod(DRAG_METHOD, WRAPPED_CLASS, start, end, speed, displayId));
     }
 
     public PointerGesture swipe(Point start, Point end, int speed) {
-        Method swipeMethod = getMethod(
-                wrappedClass, "swipe",
-                Point.class, Point.class, int.class, int.class
-        );
-        return new PointerGesture(invokeMethod(swipeMethod, wrappedClass, start, end, speed, displayId));
+        return new PointerGesture(invokeMethod(SWIPE_METHOD, WRAPPED_CLASS, start, end, speed, displayId));
     }
 
     public PointerGesture swipe(Rect area, Direction direction, float percent, int speed) {
-        Method swipeRectMethod = getMethod(
-                wrappedClass, "swipeRect",
-                Rect.class, Direction.class, float.class, int.class, int.class
-        );
-        return new PointerGesture(invokeMethod(swipeRectMethod, wrappedClass, area, direction, percent, speed, displayId));
+        return new PointerGesture(invokeMethod(SWIPE_RECT_METHOD, WRAPPED_CLASS, area, direction, percent, speed, displayId));
     }
 
-
     public PointerGesture[] pinchClose(Rect area, float percent, int speed) {
-        Method pinchCloseMethod = getMethod(
-                wrappedClass, "pinchClose",
-                Rect.class, float.class, int.class, int.class
-        );
         return toGesturesArray(
-                invokeMethod(pinchCloseMethod, wrappedClass, area, percent, speed, displayId)
+                invokeMethod(PINCH_CLOSE_METHOD, WRAPPED_CLASS, area, percent, speed, displayId)
         );
     }
 
     public PointerGesture[] pinchOpen(Rect area, float percent, int speed) {
-        Method pinchOpenMethod = getMethod(
-                wrappedClass, "pinchOpen",
-                Rect.class, float.class, int.class, int.class
-        );
         return toGesturesArray(
-                invokeMethod(pinchOpenMethod, wrappedClass, area, percent, speed, displayId)
+                invokeMethod(PINCH_OPEN_METHOD, WRAPPED_CLASS, area, percent, speed, displayId)
         );
     }
 
-
-
     private PointerGesture[] toGesturesArray(Object result) {
-        List<PointerGesture> list = new ArrayList<>();
-        for (int i = 0; i < Array.getLength(result); ++i) {
-            list.add(new PointerGesture(Array.get(result, i)));
+        int length = Array.getLength(result);
+        PointerGesture[] array = new PointerGesture[length];
+        for (int i = 0; i < length; ++i) {
+            array[i] = new PointerGesture(Array.get(result, i));
         }
-        return list.toArray(new PointerGesture[0]);
+        return array;
     }
 
     public static float getDisplayDensity() {
@@ -109,8 +108,14 @@ public class Gestures {
     }
 
     private static int getSpeedValue(String gestureName) {
-        String fieldName = String.format("DEFAULT_%s_SPEED", gestureName.toUpperCase());
-        return (int) getField(UiObject2.class, fieldName);
+        Integer cached = BASE_SPEED_CACHE.get(gestureName);
+        if (cached != null) {
+            return cached;
+        }
+        String fieldName = "DEFAULT_" + gestureName.toUpperCase(Locale.ROOT) + "_SPEED";
+        int value = (int) getField(UiObject2.class, fieldName);
+        Integer existing = BASE_SPEED_CACHE.putIfAbsent(gestureName, value);
+        return existing != null ? existing : value;
     }
 
     public static int getDefaultDragSpeed() {

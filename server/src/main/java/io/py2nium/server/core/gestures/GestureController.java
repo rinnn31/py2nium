@@ -40,6 +40,7 @@ import io.py2nium.server.utils.ReflectionUtils;
 public class GestureController {
     private final static long DEFAULT_DOUBLE_CLICK_TIMEOUT = 300L;
     private final static long DEFAULT_LONG_CLICK_TIMEOUT = 1000L;
+    private static volatile Method sPerformGestureMethod;
     private final Object wrappedInstance;
     private final Method performGestureMethod;
     private final Gestures gestures;
@@ -55,9 +56,14 @@ public class GestureController {
     }
 
     private static Method extractPerformGestureMethod(Object wrappedInstance) {
+        Method cached = sPerformGestureMethod;
+        if (cached != null) {
+            return cached;
+        }
         for (Method method : wrappedInstance.getClass().getDeclaredMethods()) {
             if (method.getName().equals("performGesture")) {
                 method.setAccessible(true);
+                sPerformGestureMethod = method;
                 return method;
             }
         }

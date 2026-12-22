@@ -18,50 +18,51 @@
 package io.py2nium.server.utils;
 
 import android.os.Environment;
-
-import androidx.test.uiautomator.UiDevice;
+import android.os.ParcelFileDescriptor;
 
 import java.io.File;
-import java.io.FileWriter;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.py2nium.server.core.UiAutomatorWrapper;
 
-/* UiAutomation.execShellCommand() uses Runtime.exec to execute command,
- * it doesn't support quoting or escaping arguments. So we need to handle shell commands
- * by writing command to a script file and executing that script.
+/* UiAutomation.executeShellCommand() uses Runtime.exec to execute command,
+ * it doesn't support quoting or escaping arguments. So we write the command
+ * to a unique temporary script file and run it with a single shell invocation.
  */
 public class ShellRunner {
-
-    private static synchronized String createScript(String command) {
-        long timestamp = System.currentTimeMillis();
-        String scriptPath = "/data/local/tmp/shell_" + timestamp + ".sh";
-        String tempScriptPath = Environment.getExternalStorageDirectory().getAbsolutePath() + "/py2temp/shell_" + timestamp + ".sh";
-        try {
-            File temp = new File(tempScriptPath);
-            temp.createNewFile();
-            try (FileWriter writer = new FileWriter(temp)) {
-                writer.write(command + "\n");
-            }
-            UiDevice uiDevice = UiAutomatorWrapper.getUiDevice();
-            uiDevice.executeShellCommand("mv " + tempScriptPath + " " + scriptPath);
-            uiDevice.executeShellCommand("chmod 755 " + scriptPath);
-            uiDevice.executeShellCommand("rm -f " + tempScriptPath);
-
-            return scriptPath;
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-    }
+    private static final AtomicLong SCRIPT_COUNTER = new AtomicLong(0);
 
     public static String exec(String command) {
-        String scriptPath = createScript(command);
+        File tempDir = new File(Environment.getExternalStorageDirectory(), "py2temp");
+        if (!tempDir.exists()) {
+            tempDir.mkdirs();
+        }
+        File scriptFile = new File(tempDir, "shell_" + System.currentTimeMillis() + "_" + SCRIPT_COUNTER.incrementAndGet() + ".sh");
         try {
-            return UiAutomatorWrapper.getUiDevice()
-                    .executeShellCommand("ret=$(sh " + scriptPath + "); rm -f " + scriptPath + "; echo \"$ret\"");
+            try (OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(scriptFile), StandardCharsets.UTF_8)) {
+                writer.write(command);
+                writer.write('\n');
+            }
+            try (ParcelFileDescriptor pfd = UiAutomatorWrapper.getUiAutomation()
+                    .executeShellCommand("sh " + scriptFile.getAbsolutePath())) {
+                if (pfd == null) {
+                    return "";
+                }
+                try (InputStream is = new ParcelFileDescriptor.AutoCloseInputStream(pfd)) {
+                    byte[] bytes = StringUtils.inputStreamToByteArray(is);
+                    return new String(bytes, StandardCharsets.UTF_8);
+                }
+            }
         } catch (IOException e) {
             Logger.e(ShellRunner.class, "Failed to execute shell command", e);
             throw new RuntimeException(e);
+        } finally {
+            scriptFile.delete();
         }
     }
 }

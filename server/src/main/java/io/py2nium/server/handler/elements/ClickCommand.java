@@ -37,8 +37,9 @@ public class ClickCommand extends CommandHandler {
     @Override
     protected Py2niumResponse handle(HttpReq request) {
         String elementId = request.getExtraData(":element");
-        ElementClickModel model = !StringUtils.isNullOrEmpty(request.getBody()) ?
-                                    toModelAndValidate(request.getBody(), ElementClickModel.class) : new ElementClickModel();
+        String body = request.getBody();
+        ElementClickModel model = !StringUtils.isNullOrEmpty(body) ?
+                toModelAndValidate(body, ElementClickModel.class) : new ElementClickModel();
 
         AndroidElement element = AndroidDevice.getInstance().getElementsCache().getElement(elementId);
         element.click(model.xOffset, model.yOffset, model.duration);

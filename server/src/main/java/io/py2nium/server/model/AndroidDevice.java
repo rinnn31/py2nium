@@ -28,6 +28,7 @@ import androidx.test.uiautomator.UiDevice;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 import io.py2nium.server.core.InteractionController;
 import io.py2nium.server.core.UiAutomatorWrapper;
@@ -41,6 +42,8 @@ public class AndroidDevice {
     private final UiDevice mUiDevice;
     private final InteractionController interactionController;
     private final ElementsCache mElementsCache;
+    private volatile Object mNativeGestureController;
+    private final ConcurrentHashMap<Integer, GestureController> mGestureControllers = new ConcurrentHashMap<>();
 
     public static synchronized AndroidDevice getInstance() {
         if(INSTANCE == null) {
@@ -67,8 +70,7 @@ public class AndroidDevice {
         );
         Display display = null;
         try {
-            getDisplayByIdMethod.setAccessible(true);
-            display =  (Display) getDisplayByIdMethod.invoke(mUiDevice, displayId);
+            display = (Display) getDisplayByIdMethod.invoke(mUiDevice, displayId);
         } catch (Exception e) {
             Logger.e(AndroidDevice.class, "Failed to get display by id: " + displayId, e);
         }
@@ -106,18 +108,32 @@ public class AndroidDevice {
     }
 
     private Object getNativeGestureController() {
-        Class <?> gestureControllerClass = ReflectionUtils.getClass("androidx.test.uiautomator.GestureController");
-        Method gestureControllerFactory = ReflectionUtils.getMethod(gestureControllerClass, "getInstance", UiDevice.class);
-
-        return ReflectionUtils.invokeMethod(gestureControllerFactory, null, mUiDevice);
+        Object cached = mNativeGestureController;
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (this) {
+            if (mNativeGestureController == null) {
+                Class<?> gestureControllerClass = ReflectionUtils.getClass("androidx.test.uiautomator.GestureController");
+                Method gestureControllerFactory = ReflectionUtils.getMethod(gestureControllerClass, "getInstance", UiDevice.class);
+                mNativeGestureController = ReflectionUtils.invokeMethod(gestureControllerFactory, null, mUiDevice);
+            }
+            return mNativeGestureController;
+        }
     }
 
     public GestureController getGestureController(int displayId) {
-        return new GestureController(getNativeGestureController(), displayId);
+        GestureController controller = mGestureControllers.get(displayId);
+        if (controller != null) {
+            return controller;
+        }
+        GestureController created = new GestureController(getNativeGestureController(), displayId);
+        GestureController existing = mGestureControllers.putIfAbsent(displayId, created);
+        return existing != null ? existing : created;
     }
 
     public GestureController getGestureController() {
-        return new GestureController(getNativeGestureController());
+        return getGestureController(getTopmostWindowDisplayId());
     }
 
     public void setRotation(int rotation) {

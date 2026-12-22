@@ -17,29 +17,26 @@
 
 package io.py2nium.server.utils;
 
-import android.app.UiAutomation;
 import android.os.SystemClock;
+import android.util.LruCache;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.accessibility.AccessibilityWindowInfo;
 
 import androidx.annotation.Nullable;
 
-import net.sf.saxon.s9api.DocumentBuilder;
 import net.sf.saxon.s9api.Processor;
 import net.sf.saxon.s9api.SaxonApiException;
+import net.sf.saxon.s9api.XPathExecutable;
 import net.sf.saxon.s9api.XPathSelector;
 import net.sf.saxon.s9api.XdmItem;
 import net.sf.saxon.s9api.XdmNode;
 import net.sf.saxon.s9api.XdmNodeKind;
 
-import java.io.StringReader;
-import java.sql.Time;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import javax.xml.transform.stream.StreamSource;
 
-import io.py2nium.server.core.UiAutomatorWrapper;
 import io.py2nium.server.model.AndroidElement;
 import io.py2nium.server.model.ElementCollection;
 import io.py2nium.server.model.ElementMatcher;
@@ -48,25 +45,34 @@ import io.py2nium.server.model.api.ByModel;
 public class ElementExtractor {
 
     static final long FIND_ELEMENT_DELAY_TIME = 200;
+    private static final Processor SAXON_PROCESSOR = new Processor(false);
+    private static final LruCache<String, XPathExecutable> XPATH_CACHE = new LruCache<>(64);
+
+    private static XPathExecutable getCompiledXPath(String expression) throws SaxonApiException {
+        XPathExecutable cached = XPATH_CACHE.get(expression);
+        if (cached != null) {
+            return cached;
+        }
+        XPathExecutable compiled = SAXON_PROCESSOR.newXPathCompiler().compile(expression);
+        XPATH_CACHE.put(expression, compiled);
+        return compiled;
+    }
 
     public static ElementCollection findElementsByXpath(@Nullable AndroidElement element, String expression, boolean singleMode, boolean findInvisibleElement) {
         AxNodeDumpHelper dumper = new AxNodeDumpHelper(element == null ? null : element.getNode(), true, findInvisibleElement);
         ElementCollection matchedElements = new ElementCollection();
         try {
-            Processor saxonProcessor = new Processor(false);
+            XdmNode doc;
+            try (InputStream xmlStream = dumper.toInputStream()) {
+                doc = SAXON_PROCESSOR.newDocumentBuilder().build(new StreamSource(xmlStream));
+            }
 
-            DocumentBuilder builder = saxonProcessor.newDocumentBuilder();
-            String xml = dumper.toXMLStr();
-            StringReader reader = new StringReader(xml);
-            XdmNode doc = builder.build(new StreamSource(reader));
-            reader.close();
-
-            XPathSelector selector = saxonProcessor.newXPathCompiler().compile(expression).load();
+            XPathSelector selector = getCompiledXPath(expression).load();
             selector.setContextItem(doc);
 
-            for(XdmItem item : selector.evaluate()) {
-                if(!(item instanceof XdmNode)) continue;
-                XdmNode node = ((XdmNode) item);
+            for (XdmItem item : selector.evaluate()) {
+                if (!(item instanceof XdmNode)) continue;
+                XdmNode node = (XdmNode) item;
                 if (node.getNodeKind() != XdmNodeKind.ELEMENT || node.attribute(AxNodeDumpHelper.MAP_INDEX_STR) == null) continue;
 
                 AndroidElement curElement = dumper.getElement(Integer.parseInt(node.attribute(AxNodeDumpHelper.MAP_INDEX_STR)));
@@ -77,7 +83,7 @@ public class ElementExtractor {
                 matchedElements.add(curElement);
                 if (singleMode && matchedElements.size() == 1) break;
             }
-        } catch (SaxonApiException e) {
+        } catch (SaxonApiException | IOException e) {
             throw new RuntimeException(e);
         } finally {
             dumper.recycleAllExcept(matchedElements);
@@ -89,52 +95,94 @@ public class ElementExtractor {
             @Nullable AndroidElement element, ElementMatcher matcher, boolean singleMode, boolean findInvisibleElement) {
 
         ElementCollection matchedElements = new ElementCollection();
-
-        UiAutomation uiAutomation = UiAutomatorWrapper.getUiAutomation();
-        ElementCollection elementList = new ElementCollection();
-        if(element == null) {
-            AccessibilityNodeInfo activeRootNode = uiAutomation.getRootInActiveWindow();
-            if(activeRootNode != null) {
-                elementList.add(new AndroidElement(activeRootNode, 0));
+        if (element == null) {
+            List<AccessibilityNodeInfo> roots = AxWindowHelper.getWindowRoots();
+            for (int i = 0; i < roots.size(); i++) {
+                AccessibilityNodeInfo root = roots.get(i);
+                if (root == null) {
+                    continue;
+                }
+                if (singleMode && matchedElements.size() >= 1) {
+                    root.recycle();
+                    continue;
+                }
+                int displayId = AxNodeHelper.getNodeDisplayId(root);
+                matchNodeRecursive(root, i, displayId, matcher, singleMode, findInvisibleElement, matchedElements, false);
             }
-            List<AccessibilityWindowInfo> windows = uiAutomation.getWindows();
-            for(int i = 0 ;i< windows.size();i++) {
-                elementList.add(new AndroidElement(windows.get(i).getRoot(), i+1));
-            }
-        } else elementList.add(element);
-
-        for(AndroidElement singleElement : elementList) {
-            if(!findInvisibleElement && singleElement.getAttributeValue(Attribute.DISPLAYED).equals(false)) {
-                continue;
-            }
-            if(matcher.isMatched(singleElement)) {
-                matchedElements.add(singleElement);
-            }
-            if(singleMode && matchedElements.size() == 1) break;
-            matchedElements.addAll(findElementsByMatcher(singleElement, matcher, singleMode, findInvisibleElement));
+        } else {
+            matchNodeRecursive(element.getNode(), 0, element.getDisplayId(), matcher, singleMode, findInvisibleElement, matchedElements, true);
         }
 
         return matchedElements;
     }
 
+    private static void matchNodeRecursive(
+            AccessibilityNodeInfo node,
+            int index,
+            int displayId,
+            ElementMatcher matcher,
+            boolean singleMode,
+            boolean findInvisibleElement,
+            ElementCollection matchedElements,
+            boolean callerOwnsNode) {
+        if (!findInvisibleElement && !node.isVisibleToUser()) {
+            if (!callerOwnsNode) {
+                node.recycle();
+            }
+            return;
+        }
+
+        AndroidElement candidate = new AndroidElement(node, index, displayId);
+        boolean keepNode = false;
+        if (matcher.isMatched(candidate)) {
+            matchedElements.add(candidate);
+            keepNode = true;
+        }
+
+        if (!(singleMode && matchedElements.size() >= 1)) {
+            int childCount = node.getChildCount();
+            for (int i = 0; i < childCount; i++) {
+                if (singleMode && matchedElements.size() >= 1) {
+                    break;
+                }
+                AccessibilityNodeInfo child = node.getChild(i);
+                if (child == null) {
+                    continue;
+                }
+                matchNodeRecursive(child, i, displayId, matcher, singleMode, findInvisibleElement, matchedElements, false);
+            }
+        }
+
+        if (!keepNode && !callerOwnsNode) {
+            node.recycle();
+        }
+    }
+
     public static ElementCollection find(@Nullable AndroidElement rootElement, ByModel by, boolean singleMode, long timeout) {
         ElementCollection collection = new ElementCollection();
-        long startTime = System.currentTimeMillis();
+        ElementMatcher matcher = "selector".equals(by.locator) ? by.getMatcher() : null;
+        long deadline = SystemClock.uptimeMillis() + timeout;
         do {
             switch (by.locator) {
                 case "xpath":
                     collection.addAll(findElementsByXpath(rootElement, (String) by.value, singleMode, by.findInvisibleElement));
                     break;
                 case "selector":
-                    collection.addAll(findElementsByMatcher(rootElement, by.getMatcher(), singleMode, by.findInvisibleElement));
+                    collection.addAll(findElementsByMatcher(rootElement, matcher, singleMode, by.findInvisibleElement));
                     break;
                 default:
                     throw new IllegalArgumentException("Invalid locator.");
             }
 
-            if(collection.size() != 0) break;
-            SystemClock.sleep(FIND_ELEMENT_DELAY_TIME);
-        } while(System.currentTimeMillis() - startTime < timeout);
+            if (collection.size() != 0) {
+                break;
+            }
+            long remaining = deadline - SystemClock.uptimeMillis();
+            if (remaining <= 0) {
+                break;
+            }
+            SystemClock.sleep(Math.min(FIND_ELEMENT_DELAY_TIME, remaining));
+        } while (true);
 
         return collection;
     }

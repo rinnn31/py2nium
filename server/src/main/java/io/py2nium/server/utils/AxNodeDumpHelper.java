@@ -17,19 +17,22 @@
 
 package io.py2nium.server.utils;
 
-import android.app.UiAutomation;
+import android.graphics.Rect;
+import android.os.Build;
 import android.util.SparseArray;
 import android.util.Xml;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.accessibility.AccessibilityWindowInfo;
 
 import androidx.annotation.Nullable;
 
 import org.xmlpull.v1.XmlSerializer;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 
@@ -56,19 +59,20 @@ public class AxNodeDumpHelper {
     }
 
     public OutputStream toStream() {
-        UiAutomation uiAutomation = UiAutomatorWrapper.getUiAutomation();
-        ElementCollection elementList = new ElementCollection();
-        if(mRoot == null) {
-            List<AccessibilityNodeInfo> roots = AxWindowHelper.getWindowRoots();
-            for(int i = 0;i< roots.size();i++) {
-                AccessibilityNodeInfo root = roots.get(i);
-                if(root != null) {
-                    elementList.add(new AndroidElement(root, i));
-                }
-            }
-        } else elementList.add(new AndroidElement(mRoot, 0));
+        return toDirectStream();
+    }
 
-        ByteArrayOutputStream buildStream = new ByteArrayOutputStream(16384);
+    public InputStream toInputStream() {
+        return toDirectStream().toInputStream();
+    }
+
+    private DirectByteArrayOutputStream toDirectStream() {
+        List<AccessibilityNodeInfo> roots = mRoot == null
+                ? AxWindowHelper.getWindowRoots()
+                : Collections.singletonList(mRoot);
+
+        DirectByteArrayOutputStream buildStream = new DirectByteArrayOutputStream(16384);
+        SparseArray<Rect> displayRectCache = new SparseArray<>();
         try {
             XmlSerializer serializer = Xml.newSerializer();
             serializer.setFeature("http://xmlpull.org/v1/doc/features.html#indent-output", true);
@@ -80,10 +84,22 @@ public class AxNodeDumpHelper {
 
             mNodeMapping.clear();
 
-            for (int i = 0; i < elementList.size(); i++) {
-                buildChild(serializer, elementList.get(i));
+            for (int i = 0; i < roots.size(); i++) {
+                AccessibilityNodeInfo rootNode = roots.get(i);
+                if (rootNode == null) {
+                    continue;
+                }
+                int displayId = AxNodeHelper.getNodeDisplayId(rootNode);
+                Rect displayRect;
+                if (displayRectCache.indexOfKey(displayId) < 0) {
+                    displayRect = AxNodeHelper.getDisplayRect(displayId);
+                    displayRectCache.put(displayId, displayRect);
+                } else {
+                    displayRect = displayRectCache.get(displayId);
+                }
+                Rect windowBounds = AxNodeHelper.getWindowBounds(rootNode);
+                buildChild(serializer, rootNode, i, displayId, displayRect, windowBounds);
             }
-
 
             serializer.endTag(NAMESPACE, "hierarchy");
             serializer.endDocument();
@@ -92,10 +108,10 @@ public class AxNodeDumpHelper {
             throw new RuntimeException(e);
         } finally {
             if (!mIsIndexing && mRoot == null) {
-                for (int i = 0; i < elementList.size(); i++) {
-                    AndroidElement rootEl = elementList.get(i);
-                    if (rootEl != null) {
-                        rootEl.getNode().recycle();
+                for (int i = 0; i < roots.size(); i++) {
+                    AccessibilityNodeInfo rootNode = roots.get(i);
+                    if (rootNode != null) {
+                        rootNode.recycle();
                     }
                 }
             }
@@ -133,44 +149,129 @@ public class AxNodeDumpHelper {
         mNodeMapping.clear();
     }
 
-    private void buildChild(XmlSerializer serializer, AndroidElement element) throws IOException {
-        serializer.startTag("", (String)element.getAttributeValue(Attribute.CLASS));
-        if(mIsIndexing) {
+    private static String stripXmlAttr(@Nullable CharSequence seq) {
+        return seq == null ? "" : StringUtils.stripInvalidXMLChars(seq.toString(), DEFAULT_INVALID_CHAR_REPLACEMENT);
+    }
+
+    private void buildChild(
+            XmlSerializer serializer,
+            AccessibilityNodeInfo node,
+            int index,
+            int displayId,
+            @Nullable Rect displayRect,
+            @Nullable Rect windowBounds) throws IOException {
+        String className = StringUtils.charSequenceToString(node.getClassName());
+        serializer.startTag("", className);
+        if (mIsIndexing) {
             int ind = mNodeMapping.size();
-            serializer.attribute(NAMESPACE, MAP_INDEX_STR, String.valueOf(ind));
-            mNodeMapping.append(ind, element);
+            serializer.attribute(NAMESPACE, MAP_INDEX_STR, Integer.toString(ind));
+            mNodeMapping.append(ind, new AndroidElement(node, index, displayId));
         }
-        for(Attribute attr : AndroidElement.EXPOSED_ATTRIBUTES) {
-            String value = element.getAttributeValue(attr) != null ?
-                    StringUtils.stripInvalidXMLChars(element.getAttributeValue(attr).toString(), DEFAULT_INVALID_CHAR_REPLACEMENT) :
-                    "";
+
+        for (Attribute attr : AndroidElement.EXPOSED_ATTRIBUTES) {
+            String value;
+            switch (attr) {
+                case INDEX:
+                    value = Integer.toString(index);
+                    break;
+                case CLASS:
+                    value = StringUtils.stripInvalidXMLChars(className, DEFAULT_INVALID_CHAR_REPLACEMENT);
+                    break;
+                case PACKAGE:
+                    value = stripXmlAttr(node.getPackageName());
+                    break;
+                case RESOURCE_ID:
+                    value = StringUtils.stripInvalidXMLChars(node.getViewIdResourceName(), DEFAULT_INVALID_CHAR_REPLACEMENT);
+                    break;
+                case CONTENT_DESC:
+                    value = stripXmlAttr(node.getContentDescription());
+                    break;
+                case TEXT:
+                    value = stripXmlAttr(node.getText());
+                    break;
+                case HINT:
+                    value = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? stripXmlAttr(node.getHintText()) : "";
+                    break;
+                case PASSWORD:
+                    value = Boolean.toString(node.isPassword());
+                    break;
+                case CHECKABLE:
+                    value = Boolean.toString(node.isCheckable());
+                    break;
+                case CLICKABLE:
+                    value = Boolean.toString(node.isClickable());
+                    break;
+                case LONG_CLICKABLE:
+                    value = Boolean.toString(node.isLongClickable());
+                    break;
+                case ENABLED:
+                    value = Boolean.toString(node.isEnabled());
+                    break;
+                case CHECKED:
+                    value = Boolean.toString(node.isChecked());
+                    break;
+                case DISPLAYED:
+                    value = Boolean.toString(node.isVisibleToUser());
+                    break;
+                case FOCUSABLE:
+                    value = Boolean.toString(node.isFocusable());
+                    break;
+                case FOCUSED:
+                    value = Boolean.toString(node.isFocused());
+                    break;
+                case SCROLLABLE:
+                    value = Boolean.toString(node.isScrollable());
+                    break;
+                case SELECTED:
+                    value = Boolean.toString(node.isSelected());
+                    break;
+                case BOUNDS:
+                    value = AxNodeHelper.getBounds(node, displayRect, windowBounds).toShortString();
+                    break;
+                default:
+                    value = "";
+                    break;
+            }
             serializer.attribute(NAMESPACE, attr.toString(), value);
         }
 
-
-        for(AndroidElement child : element.getChildren()) {
-            if((boolean) child.getAttributeValue(Attribute.DISPLAYED) || mDumpInvisibleNode) {
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) {
+                continue;
+            }
+            if (child.isVisibleToUser() || mDumpInvisibleNode) {
                 try {
-                    buildChild(serializer, child);
+                    buildChild(serializer, child, i, displayId, displayRect, windowBounds);
                 } finally {
                     if (!mIsIndexing) {
-                        child.getNode().recycle();
+                        child.recycle();
                     }
                 }
             } else {
-                child.getNode().recycle();
+                child.recycle();
             }
         }
-        serializer.endTag("", (String)element.getAttributeValue(Attribute.CLASS));
+        serializer.endTag("", className);
     }
 
     public String toXMLStr() {
-        try(ByteArrayOutputStream buildStream = (ByteArrayOutputStream) toStream()) {
-            return buildStream.toString("UTF-8");
+        try (DirectByteArrayOutputStream buildStream = toDirectStream()) {
+            return buildStream.toString(ENCODING);
         } catch (IOException e) {
             Logger.e(AxNodeDumpHelper.class, "Failed to convert stream to string", e);
             throw new RuntimeException(e);
         }
+    }
 
+    private static final class DirectByteArrayOutputStream extends ByteArrayOutputStream {
+        DirectByteArrayOutputStream(int size) {
+            super(size);
+        }
+
+        InputStream toInputStream() {
+            return new ByteArrayInputStream(buf, 0, count);
+        }
     }
 }

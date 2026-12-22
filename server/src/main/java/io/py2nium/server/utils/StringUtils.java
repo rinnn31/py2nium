@@ -22,51 +22,69 @@ import java.io.IOException;
 import java.io.InputStream;
 
 public class StringUtils {
-    private static final int DEFAULT_BUFFER_SIZE = 1024 * 4;
+    private static final int DEFAULT_BUFFER_SIZE = 1024 * 8;
     private static final int EOF = -1;
+
     public static boolean isNullOrEmpty(String str) {
         return str == null || str.trim().isEmpty();
     }
 
     public static String trim(String str, char character) {
-        if(str != null) {
-            StringBuilder stringBuilder = new StringBuilder(str);
-            while(stringBuilder.charAt(0) == character) {
-                stringBuilder.deleteCharAt(0);
-            }
-            while(stringBuilder.charAt(stringBuilder.length() - 1) == character) {
-                stringBuilder.deleteCharAt(stringBuilder.length() - 1);
-            }
-            return stringBuilder.toString();
-        } else return null;
+        if (str == null) {
+            return null;
+        }
+        int len = str.length();
+        int start = 0;
+        while (start < len && str.charAt(start) == character) {
+            start++;
+        }
+        int end = len;
+        while (end > start && str.charAt(end - 1) == character) {
+            end--;
+        }
+        return (start == 0 && end == len) ? str : str.substring(start, end);
     }
 
     public static String charSequenceToString(CharSequence seq) {
-        return seq == null ? "": seq.toString();
+        return seq == null ? "" : seq.toString();
+    }
+
+    private static boolean isInvalidXmlChar(char ch) {
+        // http://www.w3.org/TR/xml11/#charsets
+        return (ch >= 0x1 && ch <= 0x8)
+                || (ch >= 0xB && ch <= 0xC)
+                || (ch >= 0xE && ch <= 0x1F)
+                || (ch >= 0x7F && ch <= 0x84)
+                || (ch >= 0x86 && ch <= 0x9F)
+                || (ch >= 0xFDD0 && ch <= 0xFDDF);
     }
 
     public static String stripInvalidXMLChars(String cs, char replacement) {
-        StringBuilder ret = new StringBuilder();
-        char ch;
-        for (int i = 0; i < cs.length(); i++) {
-            ch = cs.charAt(i);
-            // http://www.w3.org/TR/xml11/#charsets
-            if ((ch >= 0x1 && ch <= 0x8)
-                    || (ch >= 0xB && ch <= 0xC)
-                    || (ch >= 0xE && ch <= 0x1F)
-                    || (ch >= 0x7F && ch <= 0x84)
-                    || (ch >= 0x86 && ch <= 0x9F)
-                    || (ch >= 0xFDD0 && ch <= 0xFDDF)) {
+        if (cs == null) {
+            return "";
+        }
+        int len = cs.length();
+        if (len == 0) {
+            return cs;
+        }
+        for (int i = 0; i < len; i++) {
+            char ch = cs.charAt(i);
+            if (isInvalidXmlChar(ch)) {
+                StringBuilder ret = new StringBuilder(len);
+                ret.append(cs, 0, i);
                 ret.append(replacement);
-            } else {
-                ret.append(ch);
+                for (int j = i + 1; j < len; j++) {
+                    char c = cs.charAt(j);
+                    ret.append(isInvalidXmlChar(c) ? replacement : c);
+                }
+                return ret.toString();
             }
         }
-        return ret.toString();
+        return cs;
     }
 
     public static byte[] inputStreamToByteArray(InputStream input) throws IOException {
-        try (ByteArrayOutputStream result = new ByteArrayOutputStream()) {
+        try (ByteArrayOutputStream result = new ByteArrayOutputStream(16384)) {
             byte[] buffer = new byte[DEFAULT_BUFFER_SIZE];
             int length;
             while ((length = input.read(buffer)) != EOF) {

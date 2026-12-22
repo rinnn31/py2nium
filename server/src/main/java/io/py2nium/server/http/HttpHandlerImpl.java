@@ -20,7 +20,10 @@ package io.py2nium.server.http;
 
 import android.net.Uri;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import io.netty.buffer.ByteBufUtil;
 import io.netty.channel.ChannelHandlerContext;
@@ -40,50 +43,99 @@ import io.py2nium.server.utils.StringUtils;
 public class HttpHandlerImpl extends SimpleChannelInboundHandler<FullHttpRequest> {
     private static final String API_PREFIX = "/py2nium/";
 
-    private final List<CommandHandler> mHandlersList;
+    private final Map<String, List<CommandHandler>> mStaticRoutes = new HashMap<>();
+    private final Map<Integer, List<DynamicRoute>> mDynamicRoutesByCount = new HashMap<>();
+
     public HttpHandlerImpl(List<CommandHandler> handlersList) {
-        this.mHandlersList = handlersList;
+        for (CommandHandler handler : handlersList) {
+            String trimmedMapped = StringUtils.trim(handler.getMappedPath(), '/');
+            String[] segments = splitBySlash(trimmedMapped);
+            boolean hasParam = false;
+            boolean[] isParam = new boolean[segments.length];
+            for (int i = 0; i < segments.length; i++) {
+                if (segments[i].startsWith(":")) {
+                    isParam[i] = true;
+                    hasParam = true;
+                }
+            }
+
+            if (hasParam) {
+                List<DynamicRoute> routes = mDynamicRoutesByCount.get(segments.length);
+                if (routes == null) {
+                    routes = new ArrayList<>();
+                    mDynamicRoutesByCount.put(segments.length, routes);
+                }
+                routes.add(new DynamicRoute(handler, segments, isParam));
+            } else {
+                List<CommandHandler> routes = mStaticRoutes.get(trimmedMapped);
+                if (routes == null) {
+                    routes = new ArrayList<>();
+                    mStaticRoutes.put(trimmedMapped, routes);
+                }
+                routes.add(handler);
+            }
+        }
+    }
+
+    private static String[] splitBySlash(String trimmedPath) {
+        if (trimmedPath == null || trimmedPath.isEmpty()) {
+            return new String[]{""};
+        }
+        int len = trimmedPath.length();
+        int count = 1;
+        for (int i = 0; i < len; i++) {
+            if (trimmedPath.charAt(i) == '/') {
+                count++;
+            }
+        }
+        String[] parts = new String[count];
+        int partIndex = 0;
+        int start = 0;
+        for (int i = 0; i < len; i++) {
+            if (trimmedPath.charAt(i) == '/') {
+                parts[partIndex++] = trimmedPath.substring(start, i);
+                start = i + 1;
+            }
+        }
+        parts[partIndex] = trimmedPath.substring(start);
+        return parts;
     }
 
     public CommandHandler getHandler(String path, HttpMethod method) {
-        for (CommandHandler handler : mHandlersList) {
-            if (handler.isMethodSupported(method) && isPathMatch(path, handler.getMappedPath())) {
-                return handler;
+        String trimmedPath = StringUtils.trim(path, '/');
+        List<CommandHandler> staticCandidates = mStaticRoutes.get(trimmedPath);
+        if (staticCandidates != null) {
+            for (CommandHandler handler : staticCandidates) {
+                if (handler.isMethodSupported(method)) {
+                    return handler;
+                }
+            }
+        }
+
+        String[] actualParts = splitBySlash(trimmedPath);
+        List<DynamicRoute> dynamicCandidates = mDynamicRoutesByCount.get(actualParts.length);
+        if (dynamicCandidates != null) {
+            for (DynamicRoute route : dynamicCandidates) {
+                if (route.handler.isMethodSupported(method) && route.matches(actualParts)) {
+                    return route.handler;
+                }
             }
         }
         return null;
     }
 
-    private void extractUrlParams(String actualPath, String mappedPath, HttpReq req) {
-        actualPath = StringUtils.trim(actualPath, '/');
-        mappedPath = StringUtils.trim(mappedPath, '/');
-        String[] actualUriParts = actualPath.split("/");
-        String[] mappedUriParts = mappedPath.split("/" );
-
-        if(actualUriParts.length != mappedUriParts.length) {
-            return;
-        }
-        for(int i = 0; i<actualUriParts.length; i++) {
-            if(mappedUriParts[i].startsWith(":")) {
-                req.putExtraData(mappedUriParts[i], actualUriParts[i]);
-            }
-        }
-    }
-
     public boolean isPathMatch(String actualPath, String mappedUri) {
-        actualPath = StringUtils.trim(actualPath, '/');
-        mappedUri = StringUtils.trim(mappedUri, '/');
-        String[] actualPathParts = actualPath.split("/");
-        String[] mappedPathParts = mappedUri.split("/");
+        String[] actualPathParts = splitBySlash(StringUtils.trim(actualPath, '/'));
+        String[] mappedPathParts = splitBySlash(StringUtils.trim(mappedUri, '/'));
 
-        if(actualPathParts.length != mappedPathParts.length) {
+        if (actualPathParts.length != mappedPathParts.length) {
             return false;
         }
-        for(int i = 0; i<mappedPathParts.length; i++) {
-            if(mappedPathParts[i].startsWith(":")) {
+        for (int i = 0; i < mappedPathParts.length; i++) {
+            if (mappedPathParts[i].startsWith(":")) {
                 continue;
             }
-            if(!mappedPathParts[i].equals(actualPathParts[i])) {
+            if (!mappedPathParts[i].equals(actualPathParts[i])) {
                 return false;
             }
         }
@@ -99,7 +151,7 @@ public class HttpHandlerImpl extends SimpleChannelInboundHandler<FullHttpRequest
             String path = Uri.parse(uri).getPath();
             Logger.i(this.getClass(), String.format("Handling request: %s -> %s", request.method().name(), uri));
 
-            if(StringUtils.isNullOrEmpty(path) || !path.startsWith(API_PREFIX)) {
+            if (StringUtils.isNullOrEmpty(path) || !path.startsWith(API_PREFIX)) {
                 Py2niumResponse.error(new UnknowPathException("Path must be started with " + API_PREFIX)).writeTo(response);
             } else {
                 path = path.substring(API_PREFIX.length());
@@ -110,13 +162,41 @@ public class HttpHandlerImpl extends SimpleChannelInboundHandler<FullHttpRequest
                     response.headers().set("Content-Length", response.content().readableBytes());
                     response.headers().set("Content-Type", "text/plain");
                 } else {
+                    String trimmedPath = StringUtils.trim(path, '/');
+                    CommandHandler matchedHandler = null;
+                    DynamicRoute matchedDynamicRoute = null;
+                    String[] actualParts = null;
 
-                    CommandHandler handler = getHandler(path, request.method());
+                    List<CommandHandler> staticCandidates = mStaticRoutes.get(trimmedPath);
+                    if (staticCandidates != null) {
+                        for (CommandHandler candidate : staticCandidates) {
+                            if (candidate.isMethodSupported(request.method())) {
+                                matchedHandler = candidate;
+                                break;
+                            }
+                        }
+                    }
 
-                    if (handler != null) {
+                    if (matchedHandler == null) {
+                        actualParts = splitBySlash(trimmedPath);
+                        List<DynamicRoute> dynamicCandidates = mDynamicRoutesByCount.get(actualParts.length);
+                        if (dynamicCandidates != null) {
+                            for (DynamicRoute route : dynamicCandidates) {
+                                if (route.handler.isMethodSupported(request.method()) && route.matches(actualParts)) {
+                                    matchedHandler = route.handler;
+                                    matchedDynamicRoute = route;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (matchedHandler != null) {
                         HttpReq req = new HttpReq(request);
-                        extractUrlParams(path, handler.getMappedPath(), req);
-                        handler.safeHandle(req).writeTo(response);
+                        if (matchedDynamicRoute != null) {
+                            matchedDynamicRoute.extractParams(actualParts, req);
+                        }
+                        matchedHandler.safeHandle(req).writeTo(response);
                     } else {
                         Logger.i(this.getClass(), String.format("Cannot find handler for query: %s -> %s", request.method().name(), uri));
                         Py2niumResponse.error(new UnknowPathException("Cannot find handler for path:" + uri)).writeTo(response);
@@ -132,6 +212,35 @@ public class HttpHandlerImpl extends SimpleChannelInboundHandler<FullHttpRequest
         } finally {
             if (!responseWritten) {
                 ReferenceCountUtil.safeRelease(response);
+            }
+        }
+    }
+
+    private static final class DynamicRoute {
+        final CommandHandler handler;
+        final String[] segments;
+        final boolean[] isParam;
+
+        DynamicRoute(CommandHandler handler, String[] segments, boolean[] isParam) {
+            this.handler = handler;
+            this.segments = segments;
+            this.isParam = isParam;
+        }
+
+        boolean matches(String[] actualParts) {
+            for (int i = 0; i < segments.length; i++) {
+                if (!isParam[i] && !segments[i].equals(actualParts[i])) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        void extractParams(String[] actualParts, HttpReq req) {
+            for (int i = 0; i < segments.length; i++) {
+                if (isParam[i]) {
+                    req.putExtraData(segments[i], actualParts[i]);
+                }
             }
         }
     }

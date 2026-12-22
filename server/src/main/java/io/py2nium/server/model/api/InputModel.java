@@ -21,48 +21,73 @@ import com.google.gson.annotations.SerializedName;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 import io.py2nium.server.common.annotation.RequiredField;
 import io.py2nium.server.common.exceptions.InvalidInputException;
 
 public abstract class InputModel {
+    private static final ConcurrentHashMap<Class<?>, FieldMeta[]> FIELD_META_CACHE = new ConcurrentHashMap<>();
 
-    private ArrayList<Field> getAllProperties() {
-        ArrayList<Field> fields = new ArrayList<>(Arrays.asList(this.getClass().getDeclaredFields()));
-        Class<?> superClass = this.getClass().getSuperclass();
-        while(superClass != null && superClass != InputModel.class) {
-            fields.addAll(Arrays.asList(superClass.getDeclaredFields()));
-            superClass = superClass.getSuperclass();
+    private static FieldMeta[] getFieldMetas(Class<?> clazz) {
+        FieldMeta[] cached = FIELD_META_CACHE.get(clazz);
+        if (cached != null) {
+            return cached;
         }
 
-        return fields;
+        List<FieldMeta> metas = new ArrayList<>();
+        Class<?> current = clazz;
+        while (current != null && current != InputModel.class) {
+            for (Field field : current.getDeclaredFields()) {
+                field.setAccessible(true);
+                String fieldName = field.getName();
+                SerializedName serializedName = field.getAnnotation(SerializedName.class);
+                if (serializedName != null && !serializedName.value().trim().isEmpty()) {
+                    fieldName = serializedName.value();
+                }
+                boolean required = field.isAnnotationPresent(RequiredField.class);
+                metas.add(new FieldMeta(field, fieldName, required));
+            }
+            current = current.getSuperclass();
+        }
+
+        FieldMeta[] result = metas.toArray(new FieldMeta[0]);
+        FieldMeta[] existing = FIELD_META_CACHE.putIfAbsent(clazz, result);
+        return existing != null ? existing : result;
     }
 
     public void validate() {
-        for(Field field : getAllProperties()) {
-            field.setAccessible(true);
-            String fieldName = field.getName();
-            if(field.isAnnotationPresent(SerializedName.class) && !field.getAnnotation(SerializedName.class).value().trim().isEmpty()) {
-                fieldName = field.getAnnotation(SerializedName.class).value();
-            }
-            Object fieldValue = null;
+        Class<?> clazz = this.getClass();
+        for (FieldMeta meta : getFieldMetas(clazz)) {
             try {
-                fieldValue = field.get(this);
-                if(fieldValue == null && field.isAnnotationPresent(RequiredField.class)) {
-                    throw new InvalidInputException(String.format("%s: Field '%s' is required", this.getClass().getSimpleName(), fieldName));
+                Object fieldValue = meta.field.get(this);
+                if (fieldValue == null && meta.required) {
+                    throw new InvalidInputException(String.format("%s: Field '%s' is required", clazz.getSimpleName(), meta.fieldName));
                 }
-                if(fieldValue instanceof InputModel) {
+                if (fieldValue instanceof InputModel) {
                     ((InputModel) fieldValue).validate();
                 }
-                if(fieldValue instanceof InputModel[]) {
-                    for(InputModel model : (InputModel[]) fieldValue) {
+                if (fieldValue instanceof InputModel[]) {
+                    for (InputModel model : (InputModel[]) fieldValue) {
                         model.validate();
                     }
                 }
             } catch (IllegalAccessException ignored) {
                 continue;
             }
+        }
+    }
+
+    private static final class FieldMeta {
+        final Field field;
+        final String fieldName;
+        final boolean required;
+
+        FieldMeta(Field field, String fieldName, boolean required) {
+            this.field = field;
+            this.fieldName = fieldName;
+            this.required = required;
         }
     }
 }

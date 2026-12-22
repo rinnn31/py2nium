@@ -30,18 +30,54 @@ import androidx.annotation.Nullable;
 import io.py2nium.server.model.AndroidDevice;
 
 public class AxNodeHelper {
+    public static @Nullable Rect getDisplayRect(int displayId) {
+        final boolean isDisplayAccessible = AndroidDevice.getInstance().getDisplayById(displayId) != null;
+        if (!isDisplayAccessible) {
+            return null;
+        }
+        Point displaySize = DeviceUtils.getDisplaySize(displayId);
+        return new Rect(0, 0, displaySize.x, displaySize.y);
+    }
+
+    public static @Nullable Rect getWindowBounds(@Nullable AccessibilityNodeInfo node) {
+        if (node == null) {
+            return null;
+        }
+        AccessibilityWindowInfo window = node.getWindow();
+        if (window == null) {
+            return null;
+        }
+        try {
+            Rect bounds = new Rect();
+            window.getBoundsInScreen(bounds);
+            return bounds;
+        } finally {
+            window.recycle();
+        }
+    }
+
     public static Rect getBounds(@Nullable AccessibilityNodeInfo node) {
         int displayId = getNodeDisplayId(node);
-        final boolean isDisplayAccessible = AndroidDevice.getInstance().getDisplayById(displayId) != null;
-        Rect screen = null;
-        if (isDisplayAccessible) {
-            Point displaySize = DeviceUtils.getDisplaySize(displayId);
-            screen = new Rect(0, 0, displaySize.x, displaySize.y);
-        }
+        Rect screen = getDisplayRect(displayId);
         if (node == null) {
             return screen == null ? new Rect() : screen;
         }
         return getVisibleBoundsInScreen(node, screen, false);
+    }
+
+    public static Rect getBounds(@Nullable AccessibilityNodeInfo node, @Nullable Rect displayRect, @Nullable Rect windowBounds) {
+        if (node == null) {
+            return displayRect == null ? new Rect() : new Rect(displayRect);
+        }
+        Rect nodeRect = new Rect();
+        node.getBoundsInScreen(nodeRect);
+
+        nodeRect.intersect(displayRect == null ? new Rect() : displayRect);
+
+        if (windowBounds != null) {
+            nodeRect.intersect(windowBounds);
+        }
+        return nodeRect;
     }
 
     @SuppressLint("CheckResult")

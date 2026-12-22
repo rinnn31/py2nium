@@ -20,6 +20,10 @@ package io.py2nium.server.utils;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
 public enum Attribute {
     CHECKABLE("checkable"),
     CHECKED("checked"),
@@ -41,6 +45,17 @@ public enum Attribute {
     INDEX("index"),
     DISPLAYED("displayed");
 
+    private static final Map<String, Attribute> ALIAS_MAP;
+
+    static {
+        Attribute[] values = values();
+        Map<String, Attribute> map = new HashMap<>(values.length * 2);
+        for (Attribute attribute : values) {
+            map.put(attribute.alias.toLowerCase(Locale.ROOT), attribute);
+        }
+        ALIAS_MAP = map;
+    }
+
     private final String alias;
     Attribute(String alias) {
         this.alias = alias;
@@ -54,11 +69,9 @@ public enum Attribute {
 
     @Nullable
     public static Attribute fromString(String attr) {
-        for(Attribute attribute: values()) {
-            if(attribute.alias.equalsIgnoreCase(attr)) {
-                return attribute;
-            }
+        if (attr == null) {
+            return null;
         }
-        return null;
+        return ALIAS_MAP.get(attr.toLowerCase(Locale.ROOT));
     }
 }

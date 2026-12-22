@@ -48,21 +48,26 @@ public class AndroidElement {
     };
 
 
+    private static volatile Float sGestureMarginPercent;
+
     private final AccessibilityNodeInfo mNodeRoot;
-    private final String uuid = UUID.randomUUID().toString();
+    private volatile String uuid;
     private int mIndex = 0;
     private final int mDisplayId;
 
 
-    public AndroidElement(AccessibilityNodeInfo nodeRoot, int index) {
+    public AndroidElement(AccessibilityNodeInfo nodeRoot, int index, int displayId) {
         this.mNodeRoot = nodeRoot;
         this.mIndex = index;
+        this.mDisplayId = displayId;
+    }
 
-        this.mDisplayId = AxNodeHelper.getNodeDisplayId(mNodeRoot);
+    public AndroidElement(AccessibilityNodeInfo nodeRoot, int index) {
+        this(nodeRoot, index, AxNodeHelper.getNodeDisplayId(nodeRoot));
     }
 
     public static AndroidElement obtain(AndroidElement element) {
-        return new AndroidElement(AccessibilityNodeInfo.obtain(element.mNodeRoot), element.mIndex);
+        return new AndroidElement(AccessibilityNodeInfo.obtain(element.mNodeRoot), element.mIndex, element.mDisplayId);
     }
 
     public Object getAttributeValue(Attribute attribute) {
@@ -170,7 +175,17 @@ public class AndroidElement {
     }
 
     public String getUUID() {
-        return uuid;
+        String id = uuid;
+        if (id == null) {
+            synchronized (this) {
+                id = uuid;
+                if (id == null) {
+                    id = UUID.randomUUID().toString();
+                    uuid = id;
+                }
+            }
+        }
+        return id;
     }
 
     public int getDisplayId() {
@@ -261,7 +276,12 @@ public class AndroidElement {
 
     public Rect getVisibleBoundsForGestures() {
         Rect bounds = AxNodeHelper.getBounds(mNodeRoot);
-        float percentageMargin = (float) ReflectionUtils.getField(UiObject2.class, "DEFAULT_GESTURE_MARGIN_PERCENT");
+        Float cached = sGestureMarginPercent;
+        if (cached == null) {
+            cached = (Float) ReflectionUtils.getField(UiObject2.class, "DEFAULT_GESTURE_MARGIN_PERCENT");
+            sGestureMarginPercent = cached;
+        }
+        float percentageMargin = cached;
         return new Rect(bounds.left + (int) (bounds.width() * percentageMargin),
                 bounds.top + (int) (bounds.height() * percentageMargin),
                 bounds.right - (int) (bounds.width() * percentageMargin),
@@ -270,11 +290,16 @@ public class AndroidElement {
 
     @Override
     public boolean equals(Object obj) {
-        if(obj instanceof AndroidElement) {
+        if (obj instanceof AndroidElement) {
             AndroidElement element = (AndroidElement) obj;
             return element.mNodeRoot.equals(mNodeRoot);
         }
         return false;
+    }
+
+    @Override
+    public int hashCode() {
+        return mNodeRoot.hashCode();
     }
 
 }

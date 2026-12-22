@@ -19,7 +19,8 @@ package io.py2nium.server.model;
 
 import androidx.annotation.NonNull;
 
-import java.util.HashMap;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import io.py2nium.server.utils.Attribute;
@@ -42,7 +43,7 @@ public class ElementMatcher {
     public static final String CONTAINS = "contains";
     public static final String PATTERN = "pattern";
 
-    private final HashMap<Attribute, ValueMatcher> attributeMatchers = new HashMap<>();
+    private final Map<Attribute, ValueMatcher> attributeMatchers = new EnumMap<>(Attribute.class);
 
     private final String matchType;
     public ElementMatcher(String matchType) {
@@ -59,47 +60,54 @@ public class ElementMatcher {
     }
 
     public boolean isMatched(@NonNull AndroidElement element) {
-        boolean val = false;
-        for(Attribute attribute : attributeMatchers.keySet()) {
-            ValueMatcher valueMatcher = attributeMatchers.get(attribute);
-            Object elementValue = element.getAttributeValue(attribute);
-            val = valueMatcher.match(elementValue) || val;
-            if(matchType.equals(MATCH_ALL) && !val) {
+        if (attributeMatchers.isEmpty()) {
+            return false;
+        }
+        boolean isMatchAll = MATCH_ALL.equals(matchType);
+        for (Map.Entry<Attribute, ValueMatcher> entry : attributeMatchers.entrySet()) {
+            Object elementValue = element.getAttributeValue(entry.getKey());
+            boolean matched = entry.getValue().match(elementValue);
+            if (isMatchAll && !matched) {
                 return false;
-            } else if(matchType.equals(MATCH_ANY) && val) {
+            } else if (!isMatchAll && matched) {
                 return true;
             }
         }
-        return val;
+        return isMatchAll;
     }
 
     private static class ValueMatcher {
-        String matcherStrategy;
-        Object value;
+        final String matcherStrategy;
+        final Object value;
+        final Pattern compiledPattern;
+
         public ValueMatcher(Object value, String matcherStrategy) {
             this.matcherStrategy = matcherStrategy;
             this.value = value;
+            this.compiledPattern = (PATTERN.equals(matcherStrategy) && value instanceof String)
+                    ? Pattern.compile((String) value)
+                    : null;
         }
+
         public boolean match(Object elementValue) {
-            if(matcherStrategy.equals(EQUALS)) {
-                return elementValue.equals(value);
-            } else {
-                if(!(value instanceof String)) {
+            if (EQUALS.equals(matcherStrategy)) {
+                return elementValue != null && elementValue.equals(value);
+            }
+            if (!(value instanceof String) || !(elementValue instanceof String)) {
+                return false;
+            }
+            String valueStr = (String) elementValue;
+            switch (matcherStrategy) {
+                case STARTS_WITH:
+                    return valueStr.startsWith((String) value);
+                case ENDS_WITH:
+                    return valueStr.endsWith((String) value);
+                case CONTAINS:
+                    return valueStr.contains((String) value);
+                case PATTERN:
+                    return compiledPattern != null && compiledPattern.matcher(valueStr).matches();
+                default:
                     return false;
-                }
-                String valueStr = (String)elementValue;
-                switch (matcherStrategy) {
-                    case STARTS_WITH:
-                        return valueStr.startsWith((String) value);
-                    case ENDS_WITH:
-                        return valueStr.endsWith((String)value);
-                    case CONTAINS:
-                        return valueStr.contains((String)value);
-                    case PATTERN:
-                        return Pattern.matches((String)value, valueStr);
-                    default:
-                        return false;
-                }
             }
         }
     }

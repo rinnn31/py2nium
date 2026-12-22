@@ -26,10 +26,25 @@ import io.py2nium.server.utils.Logger;
 import io.py2nium.server.utils.ReflectionUtils;
 
 public class PointerGesture {
-    private final static Class<?> wrappedClass = ReflectionUtils.getClass("androidx.test.uiautomator.PointerGesture");
+    private static final Class<?> WRAPPED_CLASS = ReflectionUtils.getClass("androidx.test.uiautomator.PointerGesture");
+    private static final Constructor<?> CONSTRUCTOR;
+    private static final Method PAUSE_METHOD;
+    private static final Method MOVE_METHOD;
+
+    static {
+        Constructor<?> ctor = null;
+        try {
+            ctor = WRAPPED_CLASS.getConstructor(Point.class, long.class, int.class);
+            ctor.setAccessible(true);
+        } catch (Exception e) {
+            Logger.e(PointerGesture.class, "Cannot retrieve native PointerGesture constructor.", e);
+        }
+        CONSTRUCTOR = ctor;
+        PAUSE_METHOD = ReflectionUtils.getMethod(WRAPPED_CLASS, "pause", long.class);
+        MOVE_METHOD = ReflectionUtils.getMethod(WRAPPED_CLASS, "move", Point.class, int.class);
+    }
+
     private Object wrappedInstance;
-    private Method pauseMethod;
-    private Method moveMethod;
 
     public PointerGesture(Point startPoint, int displayId) {
         this(startPoint, 0, displayId);
@@ -37,10 +52,9 @@ public class PointerGesture {
 
     public PointerGesture(Point startPoint, long initialDelay, int displayId) {
         try {
-            Constructor<?> constructor = wrappedClass.getConstructor(Point.class, long.class, int.class);
-            constructor.setAccessible(true);
-            wrappedInstance = constructor.newInstance(startPoint, initialDelay, displayId);
-            extractMethods();
+            if (CONSTRUCTOR != null) {
+                wrappedInstance = CONSTRUCTOR.newInstance(startPoint, initialDelay, displayId);
+            }
         } catch (Exception e) {
             Logger.e(PointerGesture.class, "Cannot create native PointerGesture instance.", e);
         }
@@ -48,18 +62,12 @@ public class PointerGesture {
 
     public PointerGesture(Object wrappedInstance) {
         this.wrappedInstance = wrappedInstance;
-        extractMethods();
-    }
-
-    private void extractMethods() {
-        pauseMethod = ReflectionUtils.getMethod(wrappedClass, "pause", long.class);
-        moveMethod = ReflectionUtils.getMethod(wrappedClass, "move", Point.class, int.class);
     }
 
     public PointerGesture pause(long time) {
-        if(wrappedInstance != null && pauseMethod != null){
+        if (wrappedInstance != null && PAUSE_METHOD != null) {
             try {
-                ReflectionUtils.invokeMethod(pauseMethod, wrappedInstance, time);
+                ReflectionUtils.invokeMethod(PAUSE_METHOD, wrappedInstance, time);
             } catch (Exception e) {
                 /* ignored */
             }
@@ -68,9 +76,9 @@ public class PointerGesture {
     }
 
     public PointerGesture move(Point dest, int speed) {
-        if(wrappedInstance != null && moveMethod != null){
+        if (wrappedInstance != null && MOVE_METHOD != null) {
             try {
-                ReflectionUtils.invokeMethod(moveMethod, wrappedInstance, dest, speed);
+                ReflectionUtils.invokeMethod(MOVE_METHOD, wrappedInstance, dest, speed);
             } catch (Exception e) {
                 /* ignored */
             }
@@ -83,6 +91,6 @@ public class PointerGesture {
     }
 
     public static Class<?> getWrappedClass() {
-        return wrappedClass;
+        return WRAPPED_CLASS;
     }
 }

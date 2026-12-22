@@ -61,6 +61,11 @@ public abstract class CommandHandler {
     }
 
     public boolean isMethodSupported(HttpMethod method) {
-        return Arrays.asList(supportedMethods).contains(method);
+        for (HttpMethod supported : supportedMethods) {
+            if (supported.equals(method)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
