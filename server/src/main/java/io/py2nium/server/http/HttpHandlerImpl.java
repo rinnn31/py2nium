@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 
 import io.netty.buffer.ByteBufUtil;
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.handler.codec.http.DefaultFullHttpResponse;
@@ -40,6 +41,7 @@ import io.py2nium.server.handler.CommandHandler;
 import io.py2nium.server.utils.Logger;
 import io.py2nium.server.utils.StringUtils;
 
+@ChannelHandler.Sharable
 public class HttpHandlerImpl extends SimpleChannelInboundHandler<FullHttpRequest> {
     private static final String API_PREFIX = "/py2nium/";
 

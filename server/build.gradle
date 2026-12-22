@@ -29,7 +29,8 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -71,7 +72,8 @@ dependencies {
     implementation 'androidx.test:monitor:1.8.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation 'androidx.test.uiautomator:uiautomator:2.3.0'
-    implementation 'io.netty:netty-all:4.1.118.Final'
+    implementation 'io.netty:netty-codec-http:4.1.118.Final'
+    implementation 'io.netty:netty-transport:4.1.118.Final'
     implementation 'com.google.code.gson:gson:2.14.0'
     implementation 'androidx.core:core:1.12.0'
     testImplementation 'junit:junit:4.13.2'

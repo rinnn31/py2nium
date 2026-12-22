@@ -42,6 +42,9 @@ import android.util.Log;
 
 import androidx.annotation.Nullable;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 public class TestRunnerService extends Service {
     public final static int ADB_METHOD = 1;
 
@@ -51,6 +54,22 @@ public class TestRunnerService extends Service {
 
     private static final String TAG = "Py2niumRunnerService";
 
+    private ExecutorService mExecutor;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        mExecutor = Executors.newSingleThreadExecutor();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (mExecutor != null) {
+            mExecutor.shutdownNow();
+        }
+        super.onDestroy();
+    }
+
     @Nullable
     @Override
     public IBinder onBind(Intent intent) {
@@ -59,13 +78,25 @@ public class TestRunnerService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startServer(intent.getExtras());
+        if (intent == null || intent.getExtras() == null) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        final Bundle extras = new Bundle(intent.getExtras());
+        mExecutor.execute(() -> {
+            try {
+                startServer(extras);
+            } finally {
+                stopSelf(startId);
+            }
+        });
         return START_NOT_STICKY;
     }
 
     private void startServer(Bundle bundle) {
         // Stop any existing server first
-        Intent stopIntent = new Intent("io.py2nium.server.STOP");
+        Intent stopIntent = new Intent("io.py2nium.server.action.STOP");
+        stopIntent.setPackage(getPackageName());
         sendBroadcast(stopIntent);
         SystemClock.sleep(2000); // Wait for 2 seconds to ensure the server is stopped
 

@@ -17,12 +17,11 @@
 
 package io.py2nium.server.http;
 
-import android.os.Looper;
-
 import java.util.ArrayList;
 import java.util.List;
 
 import io.netty.bootstrap.ServerBootstrap;
+import io.netty.channel.Channel;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.EventLoopGroup;
@@ -31,13 +30,21 @@ import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpServerCodec;
+import io.netty.util.concurrent.DefaultEventExecutorGroup;
+import io.netty.util.concurrent.EventExecutorGroup;
 import io.py2nium.server.handler.CommandHandler;
 
 public class HttpServerImpl {
-    private HttpServerThread mServerThread = null;
+    private static final int MAX_CONTENT_LENGTH = 16 * 1024 * 1024;
+    private static final int WORKER_THREADS = 2;
+    private static final int BUSINESS_THREADS = 4;
+
+    private Thread mServerThread = null;
+    private volatile Channel mServerChannel = null;
     private final int PORT;
     private final String HOST;
     private final List<CommandHandler> mHandlersList = new ArrayList<>();
+
     public HttpServerImpl(String host, int port) {
         this.HOST = host;
         this.PORT = port;
@@ -56,85 +63,62 @@ public class HttpServerImpl {
     }
 
     public void startServer() {
-        if(mServerThread != null) {
+        if (mServerThread != null) {
             throw new IllegalStateException("Server is already running");
         }
-        mServerThread = new HttpServerThread();
+        mServerThread = new Thread(this::runServer, "Py2niumHttpServer");
         mServerThread.start();
     }
 
     public void stopServer() {
-        if(mServerThread == null) {
-            return;
-        }
-        mServerThread.interrupt();
+        Thread thread = mServerThread;
         mServerThread = null;
+        Channel channel = mServerChannel;
+        if (channel != null) {
+            channel.close();
+        }
+        if (thread != null) {
+            thread.interrupt();
+        }
     }
 
     public boolean isAlive() {
-        return mServerThread.isServerAlive();
+        Thread thread = mServerThread;
+        return thread != null && thread.isAlive();
     }
 
-    private class HttpServerThread extends Thread {
-        private Looper mLooper;
+    private void runServer() {
+        EventLoopGroup bossGroup = new NioEventLoopGroup(1);
+        EventLoopGroup workerGroup = new NioEventLoopGroup(WORKER_THREADS);
+        EventExecutorGroup businessGroup = new DefaultEventExecutorGroup(BUSINESS_THREADS);
+        final HttpHandlerImpl sharedHandler = new HttpHandlerImpl(mHandlersList);
+        try {
+            ServerBootstrap serverBootstrap = new ServerBootstrap();
+            serverBootstrap.group(bossGroup, workerGroup)
+                    .channel(NioServerSocketChannel.class)
+                    .option(ChannelOption.SO_BACKLOG, 128)
+                    .option(ChannelOption.SO_REUSEADDR, true)
+                    .childOption(ChannelOption.TCP_NODELAY, true)
+                    .childOption(ChannelOption.SO_KEEPALIVE, true)
+                    .childHandler(new ChannelInitializer<SocketChannel>() {
+                        @Override
+                        protected void initChannel(SocketChannel ch) {
+                            ch.pipeline().addLast("codec", new HttpServerCodec());
+                            ch.pipeline().addLast("aggregator", new HttpObjectAggregator(MAX_CONTENT_LENGTH));
+                            ch.pipeline().addLast(businessGroup, "handler", sharedHandler);
+                        }
+                    });
 
-        private Thread mRunnerThread;
-
-        @Override
-        public void run() {
-            Looper.prepare();
-            mLooper = Looper.myLooper();
-
-            mRunnerThread = new Thread(() -> {
-                EventLoopGroup bossGroup = new NioEventLoopGroup(1);
-                EventLoopGroup workerGroup = new NioEventLoopGroup(0);
-                try {
-                    // Create the ServerBootstrap
-                    ServerBootstrap serverBootstrap = new ServerBootstrap();
-                    serverBootstrap.group(bossGroup, workerGroup)
-                            .channel(NioServerSocketChannel.class)
-                            .option(ChannelOption.SO_BACKLOG, 1024)
-                            .option(ChannelOption.TCP_NODELAY, true)
-                            .option(ChannelOption.SO_KEEPALIVE, true)
-                            .option(ChannelOption.SO_REUSEADDR, true)
-                            .childHandler(new ChannelInitializer<SocketChannel>() {
-                                @Override
-                                protected void initChannel(SocketChannel ch) throws Exception {
-                                    ch.pipeline().addLast("codec", new HttpServerCodec());
-                                    ch.pipeline().addLast("aggregator", new HttpObjectAggregator(65536));
-                                    ch.pipeline().addLast("io/py2nium/server/handler", new HttpHandlerImpl(mHandlersList));
-                                }
-                            });
-
-                    // Bind and start the server
-
-                    serverBootstrap.bind(HOST, PORT).sync().channel().closeFuture().sync();
-                } catch (InterruptedException e) {
-                    throw new RuntimeException(e);
-                } finally {
-                    // Shut down the event loop groups
-                    bossGroup.shutdownGracefully();
-                    workerGroup.shutdownGracefully();
-                }
-            });
-
-            mRunnerThread.start();
-            Looper.loop();
+            Channel channel = serverBootstrap.bind(HOST, PORT).sync().channel();
+            mServerChannel = channel;
+            channel.closeFuture().sync();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            mServerChannel = null;
+            businessGroup.shutdownGracefully();
+            workerGroup.shutdownGracefully();
+            bossGroup.shutdownGracefully();
         }
-
-        @Override
-        public void interrupt() {
-            mRunnerThread.interrupt();
-            if(mLooper != null) {
-                mLooper.quit();
-            }
-
-            super.interrupt();
-        }
-
-        public boolean isServerAlive() {
-            return mRunnerThread == null ||  mRunnerThread.isAlive();
-        }
-
     }
 }

@@ -24,7 +24,8 @@
         android:roundIcon="@mipmap/app_icon_round">
         <profileable android:shell="true"/>
         <service android:name=".core.Py2niumService"
-            android:exported="false"/>
+            android:exported="false"
+            android:foregroundServiceType="specialUse"/>
         <service android:name="io.py2nium.server.gui.core.TestRunnerService"
             android:exported="true"/>
         <receiver android:name=".gui.utils.BootupListener"

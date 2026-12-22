@@ -51,12 +51,22 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 import io.py2nium.server.gui.components.CardInfoItem;
 import io.py2nium.server.gui.core.TestRunnerService;
 import io.py2nium.server.R;
 import io.py2nium.server.gui.utils.Common;
 
 public class Py2niumApp extends AppCompatActivity {
+    private final ExecutorService mExecutor = Executors.newSingleThreadExecutor();
+
+    @Override
+    protected void onDestroy() {
+        mExecutor.shutdownNow();
+        super.onDestroy();
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -92,6 +102,7 @@ public class Py2niumApp extends AppCompatActivity {
                     .setTitle("Do you want to stop the server?")
                     .setPositiveButton("OK", (dialog, which) -> {
                         Intent intent = new Intent("io.py2nium.server.action.STOP");
+                        intent.setPackage(getPackageName());
                         sendBroadcast(intent);
                         dialog.dismiss();
                     })
@@ -150,60 +161,67 @@ public class Py2niumApp extends AppCompatActivity {
     }
 
     private void showAdbConnectionDialog() {
-        Runnable runnable = () -> {
-            View dialogView = getLayoutInflater().inflate(R.layout.adb_connect_view, null);
-            MaterialButton connectBtn = dialogView.findViewById(R.id.connectButton);
-            MaterialButton cancelBtn = dialogView.findViewById(R.id.cancelButton);
+        View dialogView = getLayoutInflater().inflate(R.layout.adb_connect_view, null);
+        MaterialButton connectBtn = dialogView.findViewById(R.id.connectButton);
+        MaterialButton cancelBtn = dialogView.findViewById(R.id.cancelButton);
+        TextInputLayout portLayout = dialogView.findViewById(R.id.ipTextBox);
+        TextInputLayout pairCodeLayout = dialogView.findViewById(R.id.pairingCodeTextBox);
 
-            MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this, R.style.MaterialAlertDialog_Rounded);
-            builder.setView(dialogView);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.MaterialAlertDialog_Rounded)
+                .setView(dialogView)
+                .create();
+        dialog.setCanceledOnTouchOutside(false);
 
-            runOnUiThread(() -> {
-                AlertDialog dialog = builder.create();
-                dialog.setCanceledOnTouchOutside(false);
-                dialog.show();
+        connectBtn.setOnClickListener(v -> {
+            String portStr = portLayout.getEditText() != null ? portLayout.getEditText().getText().toString().trim() : "";
+            String pairCode = pairCodeLayout.getEditText() != null ? pairCodeLayout.getEditText().getText().toString().trim() : "";
 
-                connectBtn.setOnClickListener(v -> {
-                    String port = ((TextInputLayout)dialogView.findViewById(R.id.ipTextBox)).getEditText().getText().toString();
-                    String pairCode = ((TextInputLayout)dialogView.findViewById(R.id.pairingCodeTextBox)).getEditText().getText().toString();
+            if (portStr.isEmpty()) {
+                portLayout.setError("Port is required");
+                return;
+            }
+            int port;
+            try {
+                port = Integer.parseInt(portStr);
+            } catch (NumberFormatException e) {
+                portLayout.setError("Invalid port number");
+                return;
+            }
+            if (port < 1 || port > 65535) {
+                portLayout.setError("Port must be between 1 and 65535");
+                return;
+            }
+            portLayout.setError(null);
 
-                    if(port.isEmpty()) {
-                        ((TextInputLayout)dialogView.findViewById(R.id.ipTextBox)).setError("Port is required");
-                    } else {
-                        Bundle bundle = new Bundle();
-                        bundle.putInt("method", TestRunnerService.ADB_METHOD);
-                        bundle.putInt("adbPort", Integer.parseInt(port));
-                        if(!pairCode.isEmpty()) {
-                            bundle.putString("pairCode", pairCode);
-                        }
+            Bundle bundle = new Bundle();
+            bundle.putInt("method", TestRunnerService.ADB_METHOD);
+            bundle.putInt("adbPort", port);
+            if (!pairCode.isEmpty()) {
+                bundle.putString("pairCode", pairCode);
+            }
 
-                        startServer(bundle);
-                        dialog.dismiss();
-                    }
+            startServer(bundle);
+            dialog.dismiss();
+        });
 
-
-                });
-
-                cancelBtn.setOnClickListener(v -> {
-                    dialog.dismiss();
-                });
-            });
-        };
-        new Thread(runnable).start();
-
+        cancelBtn.setOnClickListener(v -> dialog.dismiss());
+        dialog.show();
     }
 
     private void startByRoot() {
-        Runnable runnable = () -> {
+        mExecutor.execute(() -> {
             SharedPreferences sharedPreferences = getSharedPreferences(SettingsActivity.SETTINGS_NAME, MODE_PRIVATE);
             String binary = sharedPreferences.getString("suBinaryPath", null);
-            if(binary == null) {
+            if (binary == null) {
                 binary = Common.findSuBinary();
             }
 
             String finalBinary = binary;
             runOnUiThread(() -> {
-                if(finalBinary == null || !Common.isBinaryExist(finalBinary)) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                if (finalBinary == null || !Common.isBinaryExist(finalBinary)) {
                     new MaterialAlertDialogBuilder(this, R.style.MaterialAlertDialog_Rounded)
                             .setTitle("Error")
                             .setMessage("Root binary not found")
@@ -216,9 +234,7 @@ public class Py2niumApp extends AppCompatActivity {
                     startServer(bundle);
                 }
             });
-
-        };
-        new Thread(runnable).start();
+        });
     }
 
     private void startServer(Bundle bundle) {
