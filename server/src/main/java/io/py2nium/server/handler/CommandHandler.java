@@ -44,7 +44,7 @@ public abstract class CommandHandler {
                 return Py2niumResponse.error(new Py2niumException(String.format("This api doesn't support %s method. Use %s instead.",
                                         request.getMethod().name(), Arrays.toString(supportedMethods))));
             }
-            return Py2niumResponse.success(handle(request));
+            return handle(request);
 
         } catch (Exception e) {
             if (!(e instanceof Py2niumException)) {
