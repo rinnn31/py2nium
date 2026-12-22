@@ -30,6 +30,13 @@
 
 package io.py2nium.server.gui.core;
 
+import android.os.Build;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
+
 public class RuntimeShellProvider implements IShellProvider {
     private final String mShellBinary;
 
@@ -43,15 +50,31 @@ public class RuntimeShellProvider implements IShellProvider {
 
     @Override
     public void execNew(String command) {
+        Process process = null;
         try {
-            Process process = Runtime.getRuntime().exec(mShellBinary);
-            process.getOutputStream().write(command.getBytes());
-            process.getOutputStream().write('\n');
-            process.getOutputStream().flush();
-            process.getOutputStream().write("exit\n".getBytes());
-            process.getOutputStream().flush();
+            process = Runtime.getRuntime().exec(mShellBinary);
+            try (OutputStream os = process.getOutputStream()) {
+                os.write(command.getBytes(StandardCharsets.UTF_8));
+                os.write('\n');
+                os.write("exit\n".getBytes(StandardCharsets.UTF_8));
+                os.flush();
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                process.waitFor(5, TimeUnit.SECONDS);
+            }
         } catch (Exception e) {
             throw new RuntimeException(e);
+        } finally {
+            if (process != null) {
+                try {
+                    process.getInputStream().close();
+                } catch (IOException ignored) {
+                }
+                try {
+                    process.getErrorStream().close();
+                } catch (IOException ignored) {
+                }
+            }
         }
     }
 }

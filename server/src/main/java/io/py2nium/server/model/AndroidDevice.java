@@ -53,7 +53,7 @@ public class AndroidDevice {
         this.mUiDevice = UiAutomatorWrapper.getUiDevice();
         this.mUiAutomation = UiAutomatorWrapper.getUiAutomation();
         this.interactionController = new InteractionController(mUiDevice);
-        this.mElementsCache = new ElementsCache(4096);
+        this.mElementsCache = new ElementsCache(1024);
     }
 
     public ElementsCache getElementsCache() {
@@ -78,10 +78,23 @@ public class AndroidDevice {
     public int getTopmostWindowDisplayId() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             SparseArray<List<AccessibilityWindowInfo>> windowsMap = mUiAutomation.getWindowsOnAllDisplays();
-            for (int i = 0; i < windowsMap.size(); i++) {
-                int displayId = windowsMap.keyAt(i);
-                if (displayId >= 0) {
-                    return displayId;
+            try {
+                for (int i = 0; i < windowsMap.size(); i++) {
+                    int displayId = windowsMap.keyAt(i);
+                    if (displayId >= 0) {
+                        return displayId;
+                    }
+                }
+            } finally {
+                for (int i = 0; i < windowsMap.size(); i++) {
+                    List<AccessibilityWindowInfo> windows = windowsMap.valueAt(i);
+                    if (windows != null) {
+                        for (AccessibilityWindowInfo window : windows) {
+                            if (window != null) {
+                                window.recycle();
+                            }
+                        }
+                    }
                 }
             }
         }

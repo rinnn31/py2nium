@@ -30,6 +30,7 @@ import org.xmlpull.v1.XmlSerializer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.IdentityHashMap;
 import java.util.List;
 
 import io.py2nium.server.core.UiAutomatorWrapper;
@@ -67,7 +68,7 @@ public class AxNodeDumpHelper {
             }
         } else elementList.add(new AndroidElement(mRoot, 0));
 
-        ByteArrayOutputStream buildStream = new ByteArrayOutputStream();
+        ByteArrayOutputStream buildStream = new ByteArrayOutputStream(16384);
         try {
             XmlSerializer serializer = Xml.newSerializer();
             serializer.setFeature("http://xmlpull.org/v1/doc/features.html#indent-output", true);
@@ -79,7 +80,7 @@ public class AxNodeDumpHelper {
 
             mNodeMapping.clear();
 
-            for (int i = 0;i< elementList.size();i++) {
+            for (int i = 0; i < elementList.size(); i++) {
                 buildChild(serializer, elementList.get(i));
             }
 
@@ -89,12 +90,47 @@ public class AxNodeDumpHelper {
         } catch (IOException e) {
             Logger.e(AxNodeDumpHelper.class, "Failed to dump xml to stream", e);
             throw new RuntimeException(e);
+        } finally {
+            if (!mIsIndexing && mRoot == null) {
+                for (int i = 0; i < elementList.size(); i++) {
+                    AndroidElement rootEl = elementList.get(i);
+                    if (rootEl != null) {
+                        rootEl.getNode().recycle();
+                    }
+                }
+            }
         }
         return buildStream;
     }
 
     public AndroidElement getElement(int key) {
         return mNodeMapping.get(key);
+    }
+
+    public void recycleAllExcept(@Nullable ElementCollection keepElements) {
+        IdentityHashMap<AccessibilityNodeInfo, Boolean> keepSet = new IdentityHashMap<>();
+        if (mRoot != null) {
+            keepSet.put(mRoot, Boolean.TRUE);
+        }
+        if (keepElements != null) {
+            for (int i = 0; i < keepElements.size(); i++) {
+                AndroidElement element = keepElements.get(i);
+                if (element != null && element.getNode() != null) {
+                    keepSet.put(element.getNode(), Boolean.TRUE);
+                }
+            }
+        }
+
+        for (int i = 0; i < mNodeMapping.size(); i++) {
+            AndroidElement element = mNodeMapping.valueAt(i);
+            if (element != null) {
+                AccessibilityNodeInfo node = element.getNode();
+                if (node != null && !keepSet.containsKey(node)) {
+                    node.recycle();
+                }
+            }
+        }
+        mNodeMapping.clear();
     }
 
     private void buildChild(XmlSerializer serializer, AndroidElement element) throws IOException {
@@ -113,8 +149,17 @@ public class AxNodeDumpHelper {
 
 
         for(AndroidElement child : element.getChildren()) {
-            if((boolean) child.getAttributeValue(Attribute.DISPLAYED) || mDumpInvisibleNode)
-                buildChild(serializer, child);
+            if((boolean) child.getAttributeValue(Attribute.DISPLAYED) || mDumpInvisibleNode) {
+                try {
+                    buildChild(serializer, child);
+                } finally {
+                    if (!mIsIndexing) {
+                        child.getNode().recycle();
+                    }
+                }
+            } else {
+                child.getNode().recycle();
+            }
         }
         serializer.endTag("", (String)element.getAttributeValue(Attribute.CLASS));
     }

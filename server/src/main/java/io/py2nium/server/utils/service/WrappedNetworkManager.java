@@ -137,7 +137,7 @@ public class WrappedNetworkManager {
         }
 
         Logger.i(WrappedNetworkManager.class, "Cannot toggle mobile data with android API. Try using root method");
-        UiAutomatorWrapper.getUiAutomation().executeShellCommand("su -c 'svc data " + (enabled ? "enable" : "disable"));
+        UiAutomatorWrapper.getUiDevice().executeShellCommand("su -c 'svc data " + (enabled ? "enable" : "disable") + "'");
 
         return true;
     }

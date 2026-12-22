@@ -47,11 +47,12 @@ public class Py2niumService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        Bundle extras = intent.getExtras();
+        Bundle extras = intent != null ? intent.getExtras() : null;
         String host = extras != null ? extras.getString("host", null) : null;
         int port = extras != null ? extras.getInt("port", 0) : 0;
         if (port <= 0 || StringUtils.isNullOrEmpty(host)) {
             stopSelf();
+            return START_NOT_STICKY;
         }
 
         String content = getString(R.string.notification_text) + host + ":" + port;

@@ -57,22 +57,31 @@ public class AxNodeHelper {
         Rect bounds = new Rect();
         AccessibilityWindowInfo window = node.getWindow();
         if (window != null) {
-            window.getBoundsInScreen(bounds);
+            try {
+                window.getBoundsInScreen(bounds);
+            } finally {
+                window.recycle();
+            }
             nodeRect.intersect(bounds);
         }
 
         if (trimScrollableParent) {
-            for (AccessibilityNodeInfo ancestor = node.getParent();
-                 ancestor != null;
-                 ancestor = ancestor.getParent()
-            ) {
-                if (ancestor.isScrollable()) {
-                    Rect ancestorRect = getVisibleBoundsInScreen(
-                            ancestor, displayRect, true
-                    );
-                    nodeRect.intersect(ancestorRect);
-                    break;
+            AccessibilityNodeInfo ancestor = node.getParent();
+            while (ancestor != null) {
+                AccessibilityNodeInfo next = null;
+                try {
+                    if (ancestor.isScrollable()) {
+                        Rect ancestorRect = getVisibleBoundsInScreen(
+                                ancestor, displayRect, true
+                        );
+                        nodeRect.intersect(ancestorRect);
+                        break;
+                    }
+                    next = ancestor.getParent();
+                } finally {
+                    ancestor.recycle();
                 }
+                ancestor = next;
             }
         }
 
@@ -83,7 +92,11 @@ public class AxNodeHelper {
         if (node != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             AccessibilityWindowInfo window = node.getWindow();
             if (window != null) {
-                return window.getDisplayId();
+                try {
+                    return window.getDisplayId();
+                } finally {
+                    window.recycle();
+                }
             }
         }
         return Display.DEFAULT_DISPLAY;

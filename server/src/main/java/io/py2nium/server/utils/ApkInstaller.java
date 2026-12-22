@@ -1,5 +1,7 @@
 package io.py2nium.server.utils;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -51,35 +53,47 @@ public class ApkInstaller {
         }
 
         // Check android obb files
-        String cpObbResult = ShellRunner.exec("cp " + extractDir.getAbsolutePath() + "Android/* /sdcard/Android/");
+        String cpObbResult = ShellRunner.exec("cp " + extractDir.getAbsolutePath() + "/Android/* /sdcard/Android/");
         Logger.d(ApkInstaller.class, "Copy OBB result: " + cpObbResult);
 
     }
 
     private static void extractXApk(File xapkFile, File extractDir) throws IOException {
         byte[] buffer = new byte[8192];
+        String baseCanonical = extractDir.getCanonicalPath();
+        String basePrefix = baseCanonical + File.separator;
 
-        ZipInputStream zis = new ZipInputStream(new FileInputStream(xapkFile));
-        ZipEntry entry = null;
-        while ((entry = zis.getNextEntry()) != null) {
-            String fileName = entry.getName();
-            File newFile = new File(extractDir, fileName);
-            if (entry.isDirectory()) {
-                newFile.mkdirs();
-            } else {
-                File parent = newFile.getParentFile();
-                if (!parent.exists()) {
-                    parent.mkdirs();
-                }
-
-                try (FileOutputStream fos = new FileOutputStream(newFile)) {
-                    int len;
-                    while ((len = zis.read(buffer)) > 0) {
-                        fos.write(buffer, 0, len);
+        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(xapkFile)))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                try {
+                    String fileName = entry.getName();
+                    File newFile = new File(extractDir, fileName);
+                    String newFileCanonical = newFile.getCanonicalPath();
+                    if (!newFileCanonical.startsWith(basePrefix) && !newFileCanonical.equals(baseCanonical)) {
+                        throw new IOException("Blocked zip entry outside target directory: " + fileName);
                     }
+                    if (entry.isDirectory()) {
+                        if (!newFile.exists() && !newFile.mkdirs()) {
+                            throw new IOException("Failed to create directory: " + newFile);
+                        }
+                    } else {
+                        File parent = newFile.getParentFile();
+                        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                            throw new IOException("Failed to create directory: " + parent);
+                        }
+
+                        try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(newFile), 8192)) {
+                            int len;
+                            while ((len = zis.read(buffer)) > 0) {
+                                bos.write(buffer, 0, len);
+                            }
+                        }
+                    }
+                } finally {
+                    zis.closeEntry();
                 }
             }
-            zis.closeEntry();
         }
     }
 

@@ -30,6 +30,7 @@ import android.view.Display;
 
 import androidx.annotation.Nullable;
 
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -44,29 +45,38 @@ import io.py2nium.server.model.AndroidDevice;
 public class ScreenshotHelper {
     private static final int PNG_MAGIC_LENGTH = 8;
 
-    private static byte[] compress(final Bitmap bitmap, CompressParams compressParams) {
-        Bitmap resultBitmap;
-        if (Math.abs(compressParams.scale - 1.0f) < Float.MIN_NORMAL) {
-            resultBitmap = bitmap;
-        } else {
-            int width = Math.round(bitmap.getWidth() * compressParams.scale);
-            int height = Math.round(bitmap.getHeight() * compressParams.scale);
-            resultBitmap = Bitmap.createScaledBitmap(
+    private static void compressToStream(final Bitmap bitmap, CompressParams compressParams, OutputStream os) {
+        Bitmap targetBitmap = bitmap;
+        boolean createdScaled = false;
+        if (Math.abs(compressParams.scale - 1.0f) >= Float.MIN_NORMAL) {
+            int width = Math.max(1, Math.round(bitmap.getWidth() * compressParams.scale));
+            int height = Math.max(1, Math.round(bitmap.getHeight() * compressParams.scale));
+            targetBitmap = Bitmap.createScaledBitmap(
                     bitmap,
                     width,
                     height,
                     true
             );
-            bitmap.recycle();
+            createdScaled = (targetBitmap != bitmap);
         }
 
-        try (final ByteArrayOutputStream stream = new ByteArrayOutputStream()) {
-            if (!resultBitmap.compress(compressParams.format,compressParams.quality, stream)) {
-                throw new ScreenshotException("Failed to compress screenshot as "+compressParams.format);
+        try {
+            if (!targetBitmap.compress(compressParams.format, compressParams.quality, os)) {
+                throw new ScreenshotException("Failed to compress screenshot as " + compressParams.format);
             }
+        } finally {
+            if (createdScaled && !targetBitmap.isRecycled()) {
+                targetBitmap.recycle();
+            }
+        }
+    }
+
+    private static byte[] compress(final Bitmap bitmap, CompressParams compressParams) {
+        try (final ByteArrayOutputStream stream = new ByteArrayOutputStream(65536)) {
+            compressToStream(bitmap, compressParams, stream);
             return stream.toByteArray();
         } catch (IOException e) {
-            throw new ScreenshotException("Failed to compress screenshot as "+compressParams.format, e);
+            throw new ScreenshotException("Failed to compress screenshot as " + compressParams.format, e);
         }
     }
 
@@ -105,29 +115,22 @@ public class ScreenshotHelper {
         display.getMetrics(metrics);
 
         Bitmap screenshot = null;
-        if(metrics.densityDpi == DENSITY_DEFAULT) {
-            ParcelFileDescriptor pfd = null;
-            try {
-                pfd = uiAutomation.executeShellCommand("screencap -p -d " + displayId);
-                InputStream is = new ParcelFileDescriptor.AutoCloseInputStream(pfd);
-
-                byte[] pngBytes = StringUtils.inputStreamToByteArray(is);
-                if(pngBytes.length <= PNG_MAGIC_LENGTH) {
-                    throw new ScreenshotException("screencap returned an invalid response");
+        if (metrics.densityDpi == DENSITY_DEFAULT) {
+            try (ParcelFileDescriptor pfd = uiAutomation.executeShellCommand("screencap -p -d " + displayId)) {
+                if (pfd == null) {
+                    throw new ScreenshotException("screencap returned a null file descriptor");
                 }
+                try (InputStream is = new ParcelFileDescriptor.AutoCloseInputStream(pfd)) {
+                    byte[] pngBytes = StringUtils.inputStreamToByteArray(is);
+                    if (pngBytes.length <= PNG_MAGIC_LENGTH) {
+                        throw new ScreenshotException("screencap returned an invalid response");
+                    }
 
-                screenshot = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.length);
+                    screenshot = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.length);
+                }
             } catch (Exception e) {
                 Logger.e(ScreenshotHelper.class, "An error occurred while taking screenshot", e);
                 throw new RuntimeException(e);
-            } finally {
-                if(pfd != null) {
-                    try {
-                        pfd.close();
-                    } catch (IOException ignore) {
-                        // ignored
-                    }
-                }
             }
         }
 
@@ -146,49 +149,63 @@ public class ScreenshotHelper {
     }
 
     public static Bitmap takeScreenshot(@Nullable Rect cropArea, @Nullable Integer displayId) {
-        if(displayId == null || displayId < 0) {
+        if (displayId == null || displayId < 0) {
             displayId = 0;
         }
 
         Bitmap screenshot = takeDeviceScreenshot(displayId);
-        Bitmap processedScreenshot = screenshot;
-        if(cropArea != null) {
-            processedScreenshot = crop(screenshot, cropArea);
-            screenshot.recycle();
+        if (cropArea == null) {
+            return screenshot;
         }
 
-        return processedScreenshot;
+        Bitmap processedScreenshot = null;
+        try {
+            processedScreenshot = crop(screenshot, cropArea);
+            return processedScreenshot;
+        } finally {
+            if (processedScreenshot != screenshot && !screenshot.isRecycled()) {
+                screenshot.recycle();
+            }
+        }
     }
 
     public static void takeScreenshotAndSave(CompressParams compressParams, @Nullable Rect cropArea, String path, @Nullable Integer displayId) {
         Bitmap screenshot = takeScreenshot(cropArea, displayId);
+        try {
+            // check file exist
+            File file = new File(path);
+            if (!file.exists()) {
+                try {
+                    file.createNewFile();
+                } catch (IOException e) {
+                    Logger.e(ScreenshotHelper.class, "An error occurred while creating file: " + path, e);
+                    throw new RuntimeException(e);
+                }
+            }
 
-        // check file exist
-        File file = new File(path);
-        if(!file.exists()) {
-            try {
-                file.createNewFile();
+            try (OutputStream os = new BufferedOutputStream(new FileOutputStream(file), 16384)) {
+                compressToStream(screenshot, compressParams, os);
             } catch (IOException e) {
-                Logger.e(ScreenshotHelper.class, "An error occurred while creating file: " + path, e);
+                Logger.e(ScreenshotHelper.class, "An error occurred while saving screenshot to file: " + path, e);
                 throw new RuntimeException(e);
             }
-        }
-
-        try (OutputStream os = new FileOutputStream(file)) {
-            os.write(compress(screenshot, compressParams));
-        } catch (IOException e) {
-            Logger.e(ScreenshotHelper.class, "An error occurred while saving screenshot to file: " + path, e);
-            throw new RuntimeException(e);
         } finally {
-            screenshot.recycle();
+            if (!screenshot.isRecycled()) {
+                screenshot.recycle();
+            }
         }
     }
 
     public static String takeEncodedScreenshot(CompressParams compressParams, @Nullable Rect cropArea, @Nullable Integer displayId) {
         Bitmap screenshot = takeScreenshot(cropArea, displayId);
-        byte[] compressed = compress(screenshot, compressParams);
-        screenshot.recycle();
-        return Base64.encodeToString(compressed, Base64.NO_WRAP);
+        try {
+            byte[] compressed = compress(screenshot, compressParams);
+            return Base64.encodeToString(compressed, Base64.NO_WRAP);
+        } finally {
+            if (!screenshot.isRecycled()) {
+                screenshot.recycle();
+            }
+        }
     }
 
     public static class CompressParams {

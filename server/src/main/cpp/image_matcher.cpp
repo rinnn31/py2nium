@@ -1,9 +1,14 @@
-#include <android/bitmap.h>
+#include <algorithm>
 #include "image_matcher.h"
 
-std::vector<Point> matchImage(cv::Mat& src, cv::Mat& temp, bool returnBestOnly, double threshold) {
+std::vector<Point> matchImage(const cv::Mat& src, const cv::Mat& temp, bool returnBestOnly, double threshold, cv::Mat* reusableResult) {
     std::vector<Point> results;
-    cv::Mat result;
+    if (src.empty() || temp.empty() || temp.cols > src.cols || temp.rows > src.rows || src.type() != temp.type()) {
+        return results;
+    }
+
+    cv::Mat localResult;
+    cv::Mat& result = reusableResult != nullptr ? *reusableResult : localResult;
     cv::matchTemplate(src, temp, result, cv::TM_CCOEFF_NORMED);
 
     if (returnBestOnly) {
@@ -14,25 +19,33 @@ std::vector<Point> matchImage(cv::Mat& src, cv::Mat& temp, bool returnBestOnly, 
             results.emplace_back(maxLoc.x, maxLoc.y);
         }
     } else {
-        for (int y = 2; y < result.rows - 2; y++) {
-            for (int x = 2; x < result.cols - 2; x++) {
-                float val = result.at<float>(y, x);
+        const int rows = result.rows;
+        const int cols = result.cols;
+        for (int y = 0; y < rows; y++) {
+            const float* row = result.ptr<float>(y);
+            const int yStart = std::max(0, y - 2);
+            const int yEnd = std::min(rows - 1, y + 2);
+            for (int x = 0; x < cols; x++) {
+                const float val = row[x];
+                if (val < threshold) {
+                    continue;
+                }
 
-                if (val >= threshold) {
-                    bool isMax = true;
-
-                    for (int dy = -2; dy <= 2 && isMax; dy++) {
-                        for (int dx = -2; dx <= 2; dx++) {
-                            if (result.at<float>(y + dy, x + dx) > val) {
-                                isMax = false;
-                                break;
-                            }
+                const int xStart = std::max(0, x - 2);
+                const int xEnd = std::min(cols - 1, x + 2);
+                bool isMax = true;
+                for (int ny = yStart; ny <= yEnd && isMax; ny++) {
+                    const float* nRow = result.ptr<float>(ny);
+                    for (int nx = xStart; nx <= xEnd; nx++) {
+                        if (nRow[nx] > val) {
+                            isMax = false;
+                            break;
                         }
                     }
+                }
 
-                    if (isMax) {
-                        results.emplace_back(x, y);
-                    }
+                if (isMax) {
+                    results.emplace_back(x, y);
                 }
             }
         }

@@ -32,7 +32,6 @@ import net.sf.saxon.s9api.XdmItem;
 import net.sf.saxon.s9api.XdmNode;
 import net.sf.saxon.s9api.XdmNodeKind;
 
-import java.io.IOException;
 import java.io.StringReader;
 import java.sql.Time;
 import java.util.List;
@@ -80,8 +79,8 @@ public class ElementExtractor {
             }
         } catch (SaxonApiException e) {
             throw new RuntimeException(e);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
+        } finally {
+            dumper.recycleAllExcept(matchedElements);
         }
         return matchedElements;
     }

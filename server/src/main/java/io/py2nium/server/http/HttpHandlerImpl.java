@@ -22,20 +22,22 @@ import android.net.Uri;
 
 import java.util.List;
 
+import io.netty.buffer.ByteBufUtil;
 import io.netty.channel.ChannelHandlerContext;
-import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.handler.codec.http.DefaultFullHttpResponse;
 import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
+import io.netty.util.ReferenceCountUtil;
 import io.py2nium.server.BuildConfig;
 import io.py2nium.server.common.exceptions.UnknowPathException;
 import io.py2nium.server.handler.CommandHandler;
 import io.py2nium.server.utils.Logger;
 import io.py2nium.server.utils.StringUtils;
 
-public class HttpHandlerImpl extends ChannelInboundHandlerAdapter {
+public class HttpHandlerImpl extends SimpleChannelInboundHandler<FullHttpRequest> {
     private static final String API_PREFIX = "/py2nium/";
 
     private final List<CommandHandler> mHandlersList;
@@ -89,11 +91,10 @@ public class HttpHandlerImpl extends ChannelInboundHandlerAdapter {
     }
 
     @Override
-    public void channelRead(ChannelHandlerContext ctx, Object msg) {
-        if (msg instanceof FullHttpRequest) {
-            FullHttpRequest request = (FullHttpRequest) msg;
-            FullHttpResponse response = new DefaultFullHttpResponse(request.protocolVersion(), HttpResponseStatus.OK);
-
+    protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest request) {
+        FullHttpResponse response = new DefaultFullHttpResponse(request.protocolVersion(), HttpResponseStatus.OK);
+        boolean responseWritten = false;
+        try {
             String uri = request.uri();
             String path = Uri.parse(uri).getPath();
             Logger.i(this.getClass(), String.format("Handling request: %s -> %s", request.method().name(), uri));
@@ -105,7 +106,7 @@ public class HttpHandlerImpl extends ChannelInboundHandlerAdapter {
 
                 // Check ping pong request
                 if ("ping".equals(path)) {
-                    response.content().writeBytes("pong".getBytes());
+                    ByteBufUtil.writeAscii(response.content(), "pong");
                     response.headers().set("Content-Length", response.content().readableBytes());
                     response.headers().set("Content-Type", "text/plain");
                 } else {
@@ -127,6 +128,11 @@ public class HttpHandlerImpl extends ChannelInboundHandlerAdapter {
             response.headers().add("X-Api-Version", BuildConfig.VERSION_NAME);
 
             ctx.writeAndFlush(response);
+            responseWritten = true;
+        } finally {
+            if (!responseWritten) {
+                ReferenceCountUtil.safeRelease(response);
+            }
         }
     }
 

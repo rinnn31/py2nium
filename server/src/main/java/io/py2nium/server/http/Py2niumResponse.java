@@ -22,6 +22,7 @@ import com.google.gson.annotations.SerializedName;
 import java.util.HashMap;
 import java.util.Map;
 
+import io.netty.buffer.ByteBufUtil;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.py2nium.server.common.exceptions.Py2niumException;
 import io.py2nium.server.utils.ModelConverter;
@@ -81,7 +82,7 @@ public class Py2niumResponse {
         }
 
         String json = ModelConverter.toJson(body);
-        response.content().writeBytes(json.getBytes());
+        ByteBufUtil.writeUtf8(response.content(), json);
         response.headers().set("Content-Length", response.content().readableBytes());
     }
 

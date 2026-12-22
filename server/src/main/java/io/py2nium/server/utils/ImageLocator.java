@@ -13,19 +13,40 @@ public class ImageLocator {
         String[] templateCvProcessingCodes = model.templateCvProcessingCodes != null ? model.templateCvProcessingCodes.toArray(new String[0]) : new String[0];
         String[] screenCvProcessingCodes = model.screenCvProcessingCodes != null ? model.screenCvProcessingCodes.toArray(new String[0]) : new String[0];
 
-        Bitmap sourceBitmap;
-        if (model.encodedImage != null) {
-            byte[] imageBytes = Base64.decode(model.encodedImage, Base64.DEFAULT);
-            sourceBitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
-        } else {
-            sourceBitmap = ScreenshotHelper.takeScreenshot(null, model.captureDisplayId);
+        Bitmap sourceBitmap = null;
+        Bitmap templateBitmap = null;
+        String result;
+        try {
+            if (model.encodedImage != null) {
+                byte[] imageBytes = Base64.decode(model.encodedImage, Base64.DEFAULT);
+                sourceBitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
+            } else {
+                sourceBitmap = ScreenshotHelper.takeScreenshot(null, model.captureDisplayId);
+            }
+            if (sourceBitmap == null) {
+                throw new RuntimeException("Failed to decode or capture source bitmap");
+            }
+
+            templateBitmap = BitmapFactory.decodeFile(model.imagePath);
+            if (templateBitmap == null) {
+                throw new RuntimeException("Failed to decode template bitmap from path: " + model.imagePath);
+            }
+
+            result = matchImage(sourceBitmap, templateBitmap, model.findFirstMatchOnly, model.threshold, screenCvProcessingCodes, templateCvProcessingCodes);
+        } finally {
+            if (templateBitmap != null && !templateBitmap.isRecycled()) {
+                templateBitmap.recycle();
+            }
+            if (sourceBitmap != null && !sourceBitmap.isRecycled()) {
+                sourceBitmap.recycle();
+            }
         }
 
-        Bitmap templateBitmap = BitmapFactory.decodeFile(model.imagePath);
-
-        String result = matchImage(sourceBitmap, templateBitmap, model.findFirstMatchOnly, model.threshold, screenCvProcessingCodes, templateCvProcessingCodes);
         if (result != null && result.contains("ERROR(")) {
             throw new RuntimeException(result);
+        }
+        if (result == null || result.isEmpty()) {
+            return new MatchResultModel[0];
         }
 
         String[] resultArray = result.split("\\|");
@@ -48,13 +69,23 @@ public class ImageLocator {
         String[] screenCvProcessingCodes = model.screenCvProcessingCodes != null ? model.screenCvProcessingCodes.toArray(new String[0]) : new String[0];
 
         Bitmap sourceBitmap = ScreenshotHelper.takeScreenshot(null, model.captureDisplayId);
+        String result;
+        try {
+            if (sourceBitmap == null) {
+                throw new RuntimeException("Failed to capture source bitmap");
+            }
+            result = matchListImages(sourceBitmap, model.imagePaths, model.threshold, screenCvProcessingCodes, templateCvProcessingCodes);
+        } finally {
+            if (sourceBitmap != null && !sourceBitmap.isRecycled()) {
+                sourceBitmap.recycle();
+            }
+        }
 
-        String result = matchListImages(sourceBitmap, model.imagePaths, model.threshold, screenCvProcessingCodes, templateCvProcessingCodes);
         if (result != null && result.contains("ERROR(")) {
             throw new RuntimeException(result);
         }
 
-        if (result.isEmpty()) {
+        if (result == null || result.isEmpty()) {
             return null;
         }
 

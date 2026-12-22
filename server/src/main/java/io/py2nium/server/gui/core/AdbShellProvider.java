@@ -43,11 +43,18 @@ public class AdbShellProvider implements IShellProvider {
 
     @Override
     public void execNew(String command) {
+        AdbStream stream = null;
         try {
-            AdbStream stream = mAdbConnection.open("shell:"+command+"\n");
-            stream.close();
+            stream = mAdbConnection.open("shell:" + command + "\n");
         } catch (Exception e) {
             throw new RuntimeException(e);
+        } finally {
+            if (stream != null) {
+                try {
+                    stream.close();
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
 }

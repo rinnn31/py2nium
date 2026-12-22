@@ -18,12 +18,15 @@
 package io.py2nium.server.utils;
 
 import android.app.UiAutomation;
-import android.os.Build;
+import android.os.SystemClock;
 import android.view.accessibility.AccessibilityEvent;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.Iterator;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.TimeoutException;
 
 import io.py2nium.server.core.UiAutomatorWrapper;
@@ -31,60 +34,77 @@ import io.py2nium.server.core.UiAutomatorWrapper;
 public class AxEventHelper {
     private static AxEventHelper INSTANCE;
     private static final int MAX_DELTA_TIME = 5 * 60 * 1000;
+    private static final int MAX_EVENTS = 1000;
     private final UiAutomation mUiAutomation;
-    private final List<AccessibilityEvent> mEvents;
+    private final Deque<AccessibilityEvent> mEvents;
 
     public static synchronized AxEventHelper getInstance() {
-        if(INSTANCE == null) {
+        if (INSTANCE == null) {
             INSTANCE = new AxEventHelper();
         }
         return INSTANCE;
     }
 
+    public static synchronized void shutdownIfInitialized() {
+        if (INSTANCE != null) {
+            INSTANCE.mUiAutomation.setOnAccessibilityEventListener(null);
+            synchronized (INSTANCE.mEvents) {
+                AccessibilityEvent event;
+                while ((event = INSTANCE.mEvents.pollFirst()) != null) {
+                    event.recycle();
+                }
+            }
+            INSTANCE = null;
+        }
+    }
+
     private AxEventHelper() {
-        mEvents = new ArrayList<>();
+        mEvents = new ArrayDeque<>();
         mUiAutomation = UiAutomatorWrapper.getUiAutomation();
 
         mUiAutomation.setOnAccessibilityEventListener((event) -> {
             synchronized (mEvents) {
-                long currentTime = System.currentTimeMillis();
-                clearOldEvents(currentTime);
+                long currentUptime = SystemClock.uptimeMillis();
+                clearOldEvents(currentUptime);
 
                 AccessibilityEvent newEvent = AccessibilityEvent.obtain(event);
-                mEvents.add(newEvent);
+                mEvents.addLast(newEvent);
             }
         });
     }
 
-    private void clearOldEvents(long currentTime) {
-        int i = 0;
-        while (i < mEvents.size()) {
-            AccessibilityEvent event = mEvents.get(i);
-            if (currentTime - event.getEventTime() > MAX_DELTA_TIME) {
-                mEvents.remove(i);
-                event.recycle();
-
-                i++;
+    private void clearOldEvents(long currentUptime) {
+        while (!mEvents.isEmpty()) {
+            AccessibilityEvent oldest = mEvents.peekFirst();
+            if (oldest == null) {
+                break;
+            }
+            if (currentUptime - oldest.getEventTime() > MAX_DELTA_TIME || mEvents.size() >= MAX_EVENTS) {
+                mEvents.pollFirst();
+                oldest.recycle();
             } else {
                 break;
             }
         }
     }
+
     public AccessibilityEvent getLatestEvent() {
         synchronized (mEvents) {
-            if(mEvents.isEmpty()) {
-                return null;
-            }
-            return AccessibilityEvent.obtain(mEvents.get(mEvents.size() - 1));
+            AccessibilityEvent latest = mEvents.peekLast();
+            return latest == null ? null : AccessibilityEvent.obtain(latest);
         }
     }
 
     public AccessibilityEvent getEvent(int eventId, long maxDeltaTime) {
         synchronized (mEvents) {
-            long currentTime = System.currentTimeMillis();
-            for (int i = mEvents.size() - 1; i >= 0; i--) {
-                AccessibilityEvent event = mEvents.get(i);
-                if (currentTime - event.getEventTime() > maxDeltaTime) {
+            if (maxDeltaTime < 0) {
+                return null;
+            }
+            long currentUptime = SystemClock.uptimeMillis();
+            Iterator<AccessibilityEvent> it = mEvents.descendingIterator();
+            while (it.hasNext()) {
+                AccessibilityEvent event = it.next();
+                if (currentUptime - event.getEventTime() > maxDeltaTime) {
                     break;
                 }
                 if (event.getEventType() == eventId) {
@@ -97,16 +117,20 @@ public class AxEventHelper {
 
     public List<AccessibilityEvent> getEventsByTime(int deltaTime) {
         synchronized (mEvents) {
-            if(deltaTime > MAX_DELTA_TIME) {
+            if (deltaTime < 0) {
+                return Collections.emptyList();
+            }
+            if (deltaTime > MAX_DELTA_TIME) {
                 Logger.w(AxEventHelper.class, "Requested delta time is too large, setting to max value");
                 deltaTime = MAX_DELTA_TIME;
             }
 
-            long currentTime = System.currentTimeMillis();
+            long currentUptime = SystemClock.uptimeMillis();
             List<AccessibilityEvent> events = new ArrayList<>();
-            for (int i = mEvents.size() - 1; i >= 0; i--) {
-                AccessibilityEvent event = mEvents.get(i);
-                if (currentTime - event.getEventTime() > deltaTime) {
+            Iterator<AccessibilityEvent> it = mEvents.descendingIterator();
+            while (it.hasNext()) {
+                AccessibilityEvent event = it.next();
+                if (currentUptime - event.getEventTime() > deltaTime) {
                     break;
                 }
                 events.add(AccessibilityEvent.obtain(event));
@@ -117,17 +141,18 @@ public class AxEventHelper {
 
     public List<AccessibilityEvent> getEventsByCount(int count) {
         synchronized (mEvents) {
-            if(count > mEvents.size()) {
+            if (count <= 0) {
+                return Collections.emptyList();
+            }
+            if (count > mEvents.size()) {
                 Logger.w(AxEventHelper.class, "Requested count is too large, setting to current available event count");
                 count = mEvents.size();
             }
 
-            List<AccessibilityEvent> events = new ArrayList<>();
-            for (int i = mEvents.size() - 1; i >= 0; i--) {
-                events.add(AccessibilityEvent.obtain(mEvents.get(i)));
-                if(events.size() == count) {
-                    break;
-                }
+            List<AccessibilityEvent> events = new ArrayList<>(count);
+            Iterator<AccessibilityEvent> it = mEvents.descendingIterator();
+            while (it.hasNext() && events.size() < count) {
+                events.add(AccessibilityEvent.obtain(it.next()));
             }
             return events;
         }

@@ -29,6 +29,8 @@ import io.py2nium.server.handler.PingCommand;
 import io.py2nium.server.handler.apps.GetApplicationInfoCommand;
 import io.py2nium.server.handler.apps.GetPackagesCommand;
 import io.py2nium.server.handler.apps.InstallAppCommand;
+import io.py2nium.server.handler.capture.MatchImageCommand;
+import io.py2nium.server.handler.capture.MatchListImagesCommand;
 import io.py2nium.server.handler.clipboard.ClearClipboardCommand;
 import io.py2nium.server.handler.clipboard.GetClipboardCommand;
 import io.py2nium.server.handler.clipboard.SetClipboardCommand;
@@ -66,7 +68,7 @@ import io.py2nium.server.utils.AxEventHelper;
 public class Py2niumAutomatorStub {
     private final HttpServerImpl mHttpServer;
 
-    private boolean mStopQuerying = false;
+    private volatile boolean mStopQuerying = false;
 
     private final KillSignalReceiver mPingPongReceiver = new KillSignalReceiver();
 
@@ -84,6 +86,8 @@ public class Py2niumAutomatorStub {
         mHttpServer.addHandler(new InstallAppCommand("/app/install", HttpMethod.POST));
 
         mHttpServer.addHandler(new TakeScreenshotCommand("/capture/take", HttpMethod.POST));
+        mHttpServer.addHandler(new MatchListImagesCommand("/capture/match_list", HttpMethod.POST));
+        mHttpServer.addHandler(new MatchImageCommand("/capture/match", HttpMethod.POST));
 
         mHttpServer.addHandler(new GetClipboardCommand("/device/clipboard/get", HttpMethod.GET));
         mHttpServer.addHandler(new SetClipboardCommand("/device/clipboard/set", HttpMethod.POST));
@@ -139,7 +143,12 @@ public class Py2niumAutomatorStub {
     }
 
     public void cleanUp() {
-        UiAutomatorWrapper.getAppContext().unregisterReceiver(mPingPongReceiver);
+        try {
+            UiAutomatorWrapper.getAppContext().unregisterReceiver(mPingPongReceiver);
+        } catch (IllegalArgumentException ignored) {
+            // Receiver may not be registered if start() failed or cleanUp() was called twice
+        }
+        AxEventHelper.shutdownIfInitialized();
         mHttpServer.stopServer();
     }
 

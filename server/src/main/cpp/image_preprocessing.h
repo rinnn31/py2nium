@@ -18,10 +18,10 @@ void initProcessor();
 
 std::vector<Operation> parsePreprocessSteps(JNIEnv *env, jobjectArray preprocessSteps);
 
-cv::Mat preprocessImage(const cv::Mat& img, const std::vector<Operation>& preprocessSteps);
+void preprocessImage(cv::Mat& img, const std::vector<Operation>& preprocessSteps, size_t startIndex = 0);
 
-cv::Mat getBmpMat(JNIEnv* env, jobject bitmap);
+cv::Mat getBmpMat(JNIEnv* env, jobject bitmap, bool directGray = false);
 
-cv::Mat getBmpMatFromPath(const std::string& path);
+cv::Mat getBmpMatFromPath(const std::string& path, bool directGray = false);
 
 #endif //PY2NIUM_IMAGE_PREPROCESSING_H

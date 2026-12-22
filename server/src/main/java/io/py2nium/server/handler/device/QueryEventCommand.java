@@ -51,9 +51,17 @@ public class QueryEventCommand extends CommandHandler {
             events = AxEventHelper.getInstance().getEventsByTime(model.deltaTime);
         }
 
-        List<EventModel> result = new ArrayList<>();
-        for(AccessibilityEvent event : events) {
-            result.add(EventModel.fromAccessibilityEvent(event));
+        List<EventModel> result = new ArrayList<>(events.size());
+        try {
+            for (AccessibilityEvent event : events) {
+                result.add(EventModel.fromAccessibilityEvent(event));
+            }
+        } finally {
+            for (AccessibilityEvent event : events) {
+                if (event != null) {
+                    event.recycle();
+                }
+            }
         }
 
         return Py2niumResponse.success(result);

@@ -41,21 +41,41 @@ public class Common {
 
     public static String findSuBinary() {
         String suPath = null;
+        Process process = null;
+        BufferedReader reader = null;
         try {
-            Process process = Runtime.getRuntime().exec(new String[]{"/system/bin/which", "su"});
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+            process = Runtime.getRuntime().exec(new String[]{"/system/bin/which", "su"});
+            reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
             String line = reader.readLine();
-            if(line != null && line.length() > 0) {
+            if (line != null && line.length() > 0) {
                 suPath = line;
             }
         } catch (IOException e) {
             e.printStackTrace();
+        } finally {
+            if (reader != null) {
+                try {
+                    reader.close();
+                } catch (IOException ignored) {
+                }
+            }
+            if (process != null) {
+                try {
+                    process.getErrorStream().close();
+                } catch (IOException ignored) {
+                }
+                try {
+                    process.getOutputStream().close();
+                } catch (IOException ignored) {
+                }
+                process.destroy();
+            }
         }
 
-        if(suPath == null) {
+        if (suPath == null) {
 
-            for(String path : SU_BINARY_PATHS) {
-                if(isBinaryExist(path)) {
+            for (String path : SU_BINARY_PATHS) {
+                if (isBinaryExist(path)) {
                     suPath = path;
                     break;
                 }

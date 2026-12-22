@@ -33,15 +33,32 @@ public class AxWindowHelper {
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
 
         AccessibilityNodeInfo root = UiAutomatorWrapper.getUiAutomation().getRootInActiveWindow();
-        if(root != null) {
+        if (root != null) {
             roots.add(root);
         }
 
         List<AccessibilityWindowInfo> windows = getWindows();
-        for(int i = 0 ;i< windows.size();i++) {
-            AccessibilityNodeInfo windowRoot = windows.get(i).getRoot();
-            if(windowRoot != null && (root == null || windowRoot != root)) {
-                roots.add(windowRoot);
+        try {
+            for (int i = 0; i < windows.size(); i++) {
+                AccessibilityWindowInfo window = windows.get(i);
+                if (window == null) {
+                    continue;
+                }
+                AccessibilityNodeInfo windowRoot = window.getRoot();
+                if (windowRoot != null) {
+                    if (windowRoot.equals(root)) {
+                        windowRoot.recycle();
+                    } else {
+                        roots.add(windowRoot);
+                    }
+                }
+            }
+        } finally {
+            for (int i = 0; i < windows.size(); i++) {
+                AccessibilityWindowInfo window = windows.get(i);
+                if (window != null) {
+                    window.recycle();
+                }
             }
         }
 

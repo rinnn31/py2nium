@@ -14,6 +14,6 @@ struct Point {
     Point(int x, int y) : x(x), y(y) {}
 };
 
-std::vector<Point> matchImage(cv::Mat& src, cv::Mat& temp, bool returnBestOnly, double threshold);
+std::vector<Point> matchImage(const cv::Mat& src, const cv::Mat& temp, bool returnBestOnly, double threshold, cv::Mat* reusableResult = nullptr);
 
 #endif //PY2NIUM_IMAGE_MATCHER_H
