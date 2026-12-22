@@ -76,12 +76,7 @@ public class GestureController {
         for (int i = 0; i < gestures.length; ++i) {
             Array.set(args, i, gestures[i].getWrappedInstance());
         }
-        try {
-            ReflectionUtils.invokeMethod(performGestureMethod, wrappedInstance, args);
-        } catch (Exception e) {
-            /* ignored */
-        }
-
+        ReflectionUtils.invokeMethod(performGestureMethod, wrappedInstance, args);
     }
 
     private <R> R performGestureAndWait(EventCondition<R> condition, long timeout, PointerGesture... gestures) {

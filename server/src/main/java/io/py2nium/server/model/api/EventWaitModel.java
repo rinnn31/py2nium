@@ -25,13 +25,16 @@ public class EventWaitModel extends InputModel {
     public Integer eventId;
 
     @RequiredField
-    public Integer timeout;
+    public Long timeout;
 
     @Override
     public void validate() {
         super.validate();
         if(timeout != null && timeout < 0) {
             throw new InvalidInputException("Field 'timeout' value cannot be negative");
+        }
+        if (timeout != null && timeout > 10 * 60 * 1000) {
+            throw new InvalidInputException("Field 'timeout' value cannot be greater than 10 minutes");
         }
     }
 }

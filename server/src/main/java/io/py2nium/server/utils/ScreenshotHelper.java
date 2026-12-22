@@ -30,12 +30,12 @@ import android.view.Display;
 
 import androidx.annotation.Nullable;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 
 import io.py2nium.server.common.exceptions.ScreenshotException;
@@ -120,13 +120,22 @@ public class ScreenshotHelper {
                 if (pfd == null) {
                     throw new ScreenshotException("screencap returned a null file descriptor");
                 }
-                try (InputStream is = new ParcelFileDescriptor.AutoCloseInputStream(pfd)) {
-                    byte[] pngBytes = StringUtils.inputStreamToByteArray(is);
-                    if (pngBytes.length <= PNG_MAGIC_LENGTH) {
+                try (BufferedInputStream bis = new BufferedInputStream(new ParcelFileDescriptor.AutoCloseInputStream(pfd), 16384)) {
+                    bis.mark(PNG_MAGIC_LENGTH + 1);
+                    byte[] header = new byte[PNG_MAGIC_LENGTH + 1];
+                    int totalRead = 0;
+                    while (totalRead < header.length) {
+                        int read = bis.read(header, totalRead, header.length - totalRead);
+                        if (read == -1) {
+                            break;
+                        }
+                        totalRead += read;
+                    }
+                    if (totalRead <= PNG_MAGIC_LENGTH) {
                         throw new ScreenshotException("screencap returned an invalid response");
                     }
-
-                    screenshot = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.length);
+                    bis.reset();
+                    screenshot = BitmapFactory.decodeStream(bis);
                 }
             } catch (Exception e) {
                 Logger.e(ScreenshotHelper.class, "An error occurred while taking screenshot", e);

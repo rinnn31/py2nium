@@ -84,6 +84,9 @@ public class ByModel extends InputModel {
         if(timeout < 0) {
             throw new InvalidInputException("Timeout value cannot be negative");
         }
+        if (timeout > 60 * 1000) {
+            throw new InvalidInputException("Timeout value cannot be greater than 60 seconds");
+        }
 
     }
 

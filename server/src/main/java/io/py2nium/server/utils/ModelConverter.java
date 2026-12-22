@@ -33,7 +33,7 @@ public class ModelConverter {
     }
 
     public static <T> T toModel(String src, Class<T> clazz) {
-        if (src == null || src.isEmpty()) {
+        if (src == null || src.isEmpty() || "null".equalsIgnoreCase(src)) {
             src = "{}";
         }
 

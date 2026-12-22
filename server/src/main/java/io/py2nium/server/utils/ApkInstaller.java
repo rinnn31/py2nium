@@ -9,13 +9,14 @@ import java.io.IOException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import io.py2nium.server.common.exceptions.InvalidInputException;
 import io.py2nium.server.model.api.InstallModel;
 
 public class ApkInstaller {
     public static void installApk(InstallModel installInfo) throws IOException {
         File apkFile = new File(installInfo.apkPath);
         if (!apkFile.exists() || !apkFile.isFile()) {
-            throw new IllegalArgumentException("Apk file does not exist: " + installInfo.apkPath);
+            throw new InvalidInputException("Apk file does not exist: " + installInfo.apkPath);
         }
         StringBuilder command = new StringBuilder("pm install ");
         addInstallFlags(command, installInfo);
@@ -30,32 +31,63 @@ public class ApkInstaller {
     public static void installXApk(InstallModel installInfo) throws IOException {
         File xapkFile = new File(installInfo.apkPath);
         if (!xapkFile.exists() || !xapkFile.isFile()) {
-            throw new IllegalArgumentException("XApk file does not exist: " + installInfo.apkPath);
+            throw new InvalidInputException("XApk file does not exist: " + installInfo.apkPath);
         }
 
-        File extractDir = xapkFile.getParentFile();
-        extractXApk(xapkFile, extractDir);
-
-        StringBuilder command = new StringBuilder("pm install-multiple ");
-        addInstallFlags(command, installInfo);
-
-        File[] files = extractDir.listFiles((dir, name) -> name.toLowerCase().endsWith(".apk"));
-        if (files == null || files.length == 0) {
-            throw new IOException("No APK files found in the extracted XApk.");
+        File parentDir = xapkFile.getParentFile();
+        if (parentDir == null) {
+            throw new InvalidInputException("Cannot resolve parent directory for: " + installInfo.apkPath);
         }
-        for (File apk : files) {
-            command.append("\"").append(apk.getAbsolutePath()).append("\" ");
+        File extractDir = new File(parentDir, ".xapk_tmp_" + System.currentTimeMillis() + "_" + xapkFile.getName());
+        if (!extractDir.exists() && !extractDir.mkdirs()) {
+            throw new IOException("Failed to create temp extract directory: " + extractDir);
         }
 
-        String result = ShellRunner.exec(command.toString());
-        if (!result.toLowerCase().contains("success")) {
-            throw new IOException("Failed to install XApk: " + result);
+        try {
+            extractXApk(xapkFile, extractDir);
+
+            StringBuilder command = new StringBuilder("pm install-multiple ");
+            addInstallFlags(command, installInfo);
+
+            File[] files = extractDir.listFiles((dir, name) -> name.toLowerCase().endsWith(".apk"));
+            if (files == null || files.length == 0) {
+                throw new IOException("No APK files found in the extracted XApk.");
+            }
+            for (File apk : files) {
+                command.append("\"").append(apk.getAbsolutePath()).append("\" ");
+            }
+
+            String result = ShellRunner.exec(command.toString());
+            if (!result.toLowerCase().contains("success")) {
+                throw new IOException("Failed to install XApk: " + result);
+            }
+
+            // Check android obb files
+            File obbDir = new File(extractDir, "Android");
+            if (obbDir.exists() && obbDir.isDirectory()) {
+                String cpObbResult = ShellRunner.exec("cp -r \"" + obbDir.getAbsolutePath() + "/.\" \"/sdcard/Android/\"");
+                Logger.d(ApkInstaller.class, "Copy OBB result: " + cpObbResult);
+            }
+        } finally {
+            deleteRecursively(extractDir);
         }
+    }
 
-        // Check android obb files
-        String cpObbResult = ShellRunner.exec("cp " + extractDir.getAbsolutePath() + "/Android/* /sdcard/Android/");
-        Logger.d(ApkInstaller.class, "Copy OBB result: " + cpObbResult);
-
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    deleteRecursively(child);
+                }
+            }
+        }
+        if (!file.delete()) {
+            Logger.w(ApkInstaller.class, "Failed to delete temp file: " + file.getAbsolutePath());
+        }
     }
 
     private static void extractXApk(File xapkFile, File extractDir) throws IOException {

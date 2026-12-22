@@ -26,12 +26,10 @@ import android.net.NetworkInfo;
 import android.net.wifi.WifiConfiguration;
 import android.net.wifi.WifiManager;
 import android.os.Build;
-import android.os.ParcelFileDescriptor;
 import android.provider.Settings;
 import android.telephony.TelephonyManager;
 
 import androidx.test.platform.app.InstrumentationRegistry;
-import androidx.test.uiautomator.UiDevice;
 
 import java.io.IOException;
 
@@ -39,7 +37,6 @@ import io.py2nium.server.common.exceptions.Py2niumException;
 import io.py2nium.server.core.UiAutomatorWrapper;
 import io.py2nium.server.utils.Logger;
 import io.py2nium.server.utils.ShellRunner;
-import io.py2nium.server.utils.StringUtils;
 
 public class WrappedNetworkManager {
 
@@ -102,9 +99,10 @@ public class WrappedNetworkManager {
             return true;
         } else {
             Logger.i(WrappedNetworkManager.class, "No permission to toggle airplane mode. Try using root method");
-            boolean ret = StringUtils.isNullOrEmpty(ShellRunner.exec("su -c 'settings put global airplane_mode_on " + (enabled ? "1'" : "0'")));
-            ShellRunner.exec("su -c 'am broadcast -a android.intent.action.AIRPLANE_MODE --ez state " + enabled + "'");
-            return ret;
+            String cmd = "su -c 'settings put global airplane_mode_on " + (enabled ? "1" : "0")
+                    + " && am broadcast -a android.intent.action.AIRPLANE_MODE --ez state " + enabled
+                    + " >/dev/null 2>&1 && echo OK'";
+            return "OK".equals(ShellRunner.exec(cmd).trim());
         }
     }
 

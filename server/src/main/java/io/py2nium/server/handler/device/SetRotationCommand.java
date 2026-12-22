@@ -38,10 +38,11 @@ public class SetRotationCommand extends CommandHandler {
         RotationModel model = toModelAndValidate(request.getBody(), RotationModel.class);
         AndroidDevice device = AndroidDevice.getInstance();
 
+        int rotation = model.rotation >= 0 ? model.rotation / 90 : model.rotation;
         if(model.displayId == null || model.displayId == 0) {
-            device.setRotation(model.rotation);
+            device.setRotation(rotation);
         } else {
-            device.setRotation(model.rotation, model.displayId);
+            device.setRotation(rotation, model.displayId);
         }
         return Py2niumResponse.success(null);
     }

@@ -18,10 +18,18 @@
 package io.py2nium.server.model.api;
 
 import io.py2nium.server.common.annotation.RequiredField;
+import io.py2nium.server.common.exceptions.InvalidInputException;
 
 public class ToastModel extends InputModel {
     @RequiredField
     public String text;
 
     public Integer duration;
+
+    @Override
+    public void validate() {
+        if (duration == null || (duration != 0 && duration != 1)) {
+            throw new InvalidInputException("Invalid duration value, must be '0' for short time and '1' for long time");
+        }
+    }
 }

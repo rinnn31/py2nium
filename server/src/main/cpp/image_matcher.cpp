@@ -1,4 +1,3 @@
-#include <algorithm>
 #include "image_matcher.h"
 
 std::vector<Point> matchImage(const cv::Mat& src, const cv::Mat& temp, bool returnBestOnly, double threshold, cv::Mat* reusableResult) {
@@ -19,32 +18,18 @@ std::vector<Point> matchImage(const cv::Mat& src, const cv::Mat& temp, bool retu
             results.emplace_back(maxLoc.x, maxLoc.y);
         }
     } else {
+        cv::Mat dilated;
+        const cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(5, 5));
+        cv::dilate(result, dilated, kernel, cv::Point(-1, -1), 1, cv::BORDER_REPLICATE);
+
         const int rows = result.rows;
         const int cols = result.cols;
         for (int y = 0; y < rows; y++) {
             const float* row = result.ptr<float>(y);
-            const int yStart = std::max(0, y - 2);
-            const int yEnd = std::min(rows - 1, y + 2);
+            const float* dRow = dilated.ptr<float>(y);
             for (int x = 0; x < cols; x++) {
                 const float val = row[x];
-                if (val < threshold) {
-                    continue;
-                }
-
-                const int xStart = std::max(0, x - 2);
-                const int xEnd = std::min(cols - 1, x + 2);
-                bool isMax = true;
-                for (int ny = yStart; ny <= yEnd && isMax; ny++) {
-                    const float* nRow = result.ptr<float>(ny);
-                    for (int nx = xStart; nx <= xEnd; nx++) {
-                        if (nRow[nx] > val) {
-                            isMax = false;
-                            break;
-                        }
-                    }
-                }
-
-                if (isMax) {
+                if (val >= threshold && val == dRow[x]) {
                     results.emplace_back(x, y);
                 }
             }

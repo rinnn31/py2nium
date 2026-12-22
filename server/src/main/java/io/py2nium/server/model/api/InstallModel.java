@@ -1,6 +1,7 @@
 package io.py2nium.server.model.api;
 
 import io.py2nium.server.common.annotation.RequiredField;
+import io.py2nium.server.common.exceptions.InvalidInputException;
 
 public class InstallModel extends InputModel {
     @RequiredField
@@ -18,16 +19,16 @@ public class InstallModel extends InputModel {
     public void validate() {
         super.validate();
         if (userId != null && userId < 0) {
-            throw new IllegalArgumentException("Field 'userId' cannot be negative");
+            throw new InvalidInputException("Field 'userId' cannot be negative");
         }
 
         if (apkPath == null || apkPath.trim().isEmpty()) {
-            throw new IllegalArgumentException("Field 'apkPath' cannot be null or empty");
+            throw new InvalidInputException("Field 'apkPath' cannot be null or empty");
         }
 
         String ext = apkPath.substring(apkPath.lastIndexOf('.') + 1).toLowerCase();
         if (!ext.equals("apk") && !ext.equals("xapk")) {
-            throw new IllegalArgumentException("Field 'apkPath' must point to a .apk or .xapk file");
+            throw new InvalidInputException("Field 'apkPath' must point to a .apk or .xapk file");
         }
     }
 

@@ -22,44 +22,91 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.annotation.NonNull;
 
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 
 import io.py2nium.server.common.exceptions.ElementNotFoundException;
 
 public class ElementsCache {
+    private final Object mLock = new Object();
+    private final IdentityHashMap<AccessibilityNodeInfo, Integer> mNodeRefCounts = new IdentityHashMap<>();
     private final LruCache<String, AndroidElement> mCache;
 
     public ElementsCache(int maxSize) {
-        mCache = new LruCache<>(maxSize);
+        mCache = new LruCache<String, AndroidElement>(maxSize) {
+            @Override
+            protected void entryRemoved(boolean evicted, String key, AndroidElement oldValue, AndroidElement newValue) {
+                if (oldValue != null && oldValue != newValue) {
+                    releaseNodeLocked(oldValue.getNode());
+                }
+            }
+        };
     }
 
     public AndroidElement getElement(String UUID) {
-        AndroidElement result = mCache.get(UUID);
-        if(result == null) {
+        AndroidElement result;
+        synchronized (mLock) {
+            result = mCache.get(UUID);
+        }
+        if (result == null) {
             throw new ElementNotFoundException(UUID);
         }
         return result;
     }
 
-
     public String putElement(@NonNull AndroidElement element) {
-        String UUID = element.getUUID();
-        mCache.put(UUID, element);
-        return UUID;
+        String uuid = element.getUUID();
+        synchronized (mLock) {
+            AndroidElement existing = mCache.get(uuid);
+            if (existing != element) {
+                retainNodeLocked(element.getNode());
+                mCache.put(uuid, element);
+            }
+        }
+        return uuid;
     }
 
     public void clearCache() {
-        mCache.evictAll();
+        synchronized (mLock) {
+            mCache.evictAll();
+            mNodeRefCounts.clear();
+        }
     }
 
     public void remove(String UUID) {
-        AndroidElement element = mCache.get(UUID);
-        if(element == null) {
+        AndroidElement removed;
+        synchronized (mLock) {
+            removed = mCache.remove(UUID);
+        }
+        if (removed == null) {
             throw new ElementNotFoundException(UUID);
         }
-        mCache.remove(UUID);
-
     }
 
+    private void retainNodeLocked(AccessibilityNodeInfo node) {
+        if (node == null) {
+            return;
+        }
+        Integer count = mNodeRefCounts.get(node);
+        mNodeRefCounts.put(node, count == null ? 1 : count + 1);
+    }
 
+    private void releaseNodeLocked(AccessibilityNodeInfo node) {
+        if (node == null) {
+            return;
+        }
+        Integer count = mNodeRefCounts.get(node);
+        if (count == null) {
+            return;
+        }
+        if (count <= 1) {
+            mNodeRefCounts.remove(node);
+            try {
+                node.recycle();
+            } catch (IllegalStateException ignored) {
+                // Already recycled
+            }
+        } else {
+            mNodeRefCounts.put(node, count - 1);
+        }
+    }
 }

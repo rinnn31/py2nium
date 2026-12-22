@@ -20,6 +20,7 @@ package io.py2nium.server.model.api;
 import java.util.List;
 
 import io.py2nium.server.common.annotation.RequiredField;
+import io.py2nium.server.common.exceptions.InvalidInputException;
 import io.py2nium.server.utils.service.WrappedClipboardManager;
 
 public class ClipBoardModel extends InputModel {
@@ -39,7 +40,7 @@ public class ClipBoardModel extends InputModel {
         super.validate();
         List<String> supportedType = WrappedClipboardManager.SupportedDataType.getSupportedType();
         if(!supportedType.contains(dataType)) {
-            throw new IllegalArgumentException(String.format("This api only supports the following data types: %s",
+            throw new InvalidInputException(String.format("This api only supports the following data types: %s",
                     String.join(", ", supportedType)));
         }
     }

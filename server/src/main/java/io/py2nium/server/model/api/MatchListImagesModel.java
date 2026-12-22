@@ -16,6 +16,7 @@ package io.py2nium.server.model.api;
 
 import java.util.List;
 
+import io.py2nium.server.common.exceptions.InvalidInputException;
 import io.py2nium.server.utils.StringUtils;
 
 public class MatchListImagesModel extends InputModel {
@@ -34,13 +35,13 @@ public class MatchListImagesModel extends InputModel {
     @Override
     public void validate() {
         if ((imagePaths == null || imagePaths.length == 0) && (StringUtils.isNullOrEmpty(imageFolder))) {
-            throw new IllegalArgumentException("Either imagePaths or imageFolder must be provided");
+            throw new InvalidInputException("Either imagePaths or imageFolder must be provided");
         }
         if (threshold < 0 || threshold > 1) {
-            throw new IllegalArgumentException("Threshold must be between 0 and 1");
+            throw new InvalidInputException("Threshold must be between 0 and 1");
         }
         if (captureDisplayId < 0) {
-            throw new IllegalArgumentException("captureDisplayId must be non-negative");
+            throw new InvalidInputException("captureDisplayId must be non-negative");
         }
     }
 }

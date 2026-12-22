@@ -48,7 +48,12 @@ public class GestureModel extends InputModel {
                     throw new InvalidInputException("'duration' field is required for " + action);
                 }
                 break;
+            default:
+                throw new InvalidInputException("Invalid action: " + action);
         }
 
+        if (duration != null && duration < 0) {
+            throw new InvalidInputException("'duration' field must be a non-negative value");
+        }
     }
 }

@@ -80,14 +80,14 @@ public class WrappedPackageManager {
     }
 
     public static List<String> getPackages(int queryFlags) {
-        List<String> packages = new ArrayList<>();
 
         PackageManager pm = getPackageManager();
         if(Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
             Logger.w(WrappedPackageManager.class, "getPackages(int queryFlags) won't return all application info since API level 30");
         }
-
-        for(ApplicationInfo app : pm.getInstalledApplications(0)) {
+        List<ApplicationInfo> apps = pm.getInstalledApplications(queryFlags);
+        List<String> packages = new ArrayList<>(apps.size());
+        for(ApplicationInfo app : apps) {
             packages.add(app.packageName);
         }
         return packages;

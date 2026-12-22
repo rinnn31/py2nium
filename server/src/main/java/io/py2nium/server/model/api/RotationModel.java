@@ -29,7 +29,7 @@ public class RotationModel extends InputModel {
     @Override
     public void validate() {
         super.validate();
-        if(rotation < -2 || rotation > 360 || rotation % 90 != 0) {
+        if(rotation < -2 || rotation > 360 || (rotation >= 0 && rotation % 90 != 0)) {
             throw new InvalidInputException("Rotation must be a multiple of 90 degrees and between 0 " +
                     "and 360 or -1 for freeze screen  or -2 for unfreeze screen.");
         }

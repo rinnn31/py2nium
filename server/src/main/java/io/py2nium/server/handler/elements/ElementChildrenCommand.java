@@ -57,7 +57,11 @@ public class ElementChildrenCommand extends CommandHandler {
 
             case "get":
                 int index = Integer.parseInt(request.getParameter("index", "0"));
+
                 AndroidElement child = element.getChild(index);
+                if (child == null) {
+                    throw new InvalidInputException("Child element not found at index: " + index);
+                }
                 String cachedElementId = elementsCache.putElement(child);
 
                 return Py2niumResponse.success(new ElementModel[]{new ElementModel(cachedElementId)});

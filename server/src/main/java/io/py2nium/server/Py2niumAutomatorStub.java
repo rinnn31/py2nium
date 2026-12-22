@@ -63,6 +63,7 @@ import io.py2nium.server.handler.elements.RefreshCommand;
 import io.py2nium.server.handler.elements.SetTextCommand;
 import io.py2nium.server.handler.elements.SwipeCommand;
 import io.py2nium.server.http.HttpServerImpl;
+import io.py2nium.server.model.AndroidDevice;
 import io.py2nium.server.utils.AxEventHelper;
 
 public class Py2niumAutomatorStub {
@@ -149,7 +150,15 @@ public class Py2niumAutomatorStub {
             // Receiver may not be registered if start() failed or cleanUp() was called twice
         }
         AxEventHelper.shutdownIfInitialized();
+        AndroidDevice.clearCacheIfInitialized();
         mHttpServer.stopServer();
+        try {
+            UiAutomatorWrapper.getAppContext().stopService(
+                    new Intent(UiAutomatorWrapper.getAppContext(), Py2niumService.class)
+            );
+        } catch (Exception ignored) {
+            // Service may already be stopped
+        }
     }
 
     public boolean isAlive() {

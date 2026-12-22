@@ -4,6 +4,11 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Base64;
 
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 import io.py2nium.server.model.api.MatchImageModel;
 import io.py2nium.server.model.api.MatchListImagesModel;
 import io.py2nium.server.model.api.MatchResultModel;
@@ -17,17 +22,17 @@ public class ImageLocator {
         Bitmap templateBitmap = null;
         String result;
         try {
-            if (model.encodedImage != null) {
-                byte[] imageBytes = Base64.decode(model.encodedImage, Base64.DEFAULT);
-                sourceBitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
-            } else {
-                sourceBitmap = ScreenshotHelper.takeScreenshot(null, model.captureDisplayId);
-            }
+            sourceBitmap = ScreenshotHelper.takeScreenshot(null, model.captureDisplayId);
             if (sourceBitmap == null) {
                 throw new RuntimeException("Failed to decode or capture source bitmap");
             }
 
-            templateBitmap = BitmapFactory.decodeFile(model.imagePath);
+            if (model.encodedImage != null) {
+                byte[] imageBytes = Base64.decode(model.encodedImage, Base64.DEFAULT);
+                templateBitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
+            } else {
+                templateBitmap = BitmapFactory.decodeFile(model.imagePath);
+            }
             if (templateBitmap == null) {
                 throw new RuntimeException("Failed to decode template bitmap from path: " + model.imagePath);
             }
@@ -68,13 +73,38 @@ public class ImageLocator {
         String[] templateCvProcessingCodes = model.templateCvProcessingCodes != null ? model.templateCvProcessingCodes.toArray(new String[0]) : new String[0];
         String[] screenCvProcessingCodes = model.screenCvProcessingCodes != null ? model.screenCvProcessingCodes.toArray(new String[0]) : new String[0];
 
+        String[] imagePaths = null;
+        if (model.imageFolder != null) {
+            List<String> temp = new ArrayList<>();
+
+            File imageFolder = new File(model.imageFolder);
+            if (imageFolder.exists() && imageFolder.isDirectory()) {
+                File[] imageFiles = imageFolder.listFiles((dir, name) -> {
+                    String fileName = name.toLowerCase(Locale.ROOT);
+                    return fileName.endsWith(".png") || fileName.endsWith(".jpg") || fileName.endsWith(".jpeg");
+                });
+                if (imageFiles != null) {
+                    for (File imageFile : imageFiles) {
+                        temp.add(imageFile.getAbsolutePath());
+                    }
+                }
+            }
+            imagePaths = temp.toArray(new String[0]);
+        } else {
+            imagePaths = model.imagePaths;
+        }
+        if (imagePaths == null || imagePaths.length == 0) {
+            throw new RuntimeException("No image paths found");
+        }
+
         Bitmap sourceBitmap = ScreenshotHelper.takeScreenshot(null, model.captureDisplayId);
         String result;
+
         try {
             if (sourceBitmap == null) {
                 throw new RuntimeException("Failed to capture source bitmap");
             }
-            result = matchListImages(sourceBitmap, model.imagePaths, model.threshold, screenCvProcessingCodes, templateCvProcessingCodes);
+            result = matchListImages(sourceBitmap, imagePaths, model.threshold, screenCvProcessingCodes, templateCvProcessingCodes);
         } finally {
             if (sourceBitmap != null && !sourceBitmap.isRecycled()) {
                 sourceBitmap.recycle();

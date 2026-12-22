@@ -28,6 +28,7 @@
     static final int DEFAULT_*_SPEED;
     static final float DEFAULT_GESTURE_MARGIN_PERCENT;
 }
+-keep class androidx.test.uiautomator.InteractionController { *; }
 
 # Keep instrumentation server stub entrypoint
 -keep class io.py2nium.server.Py2niumAutomatorStub { *; }

@@ -156,13 +156,14 @@ public class AndroidElement {
         for(int i = 0;i<mNodeRoot.getChildCount();i++) {
             AccessibilityNodeInfo child = mNodeRoot.getChild(i);
             if(child == null) continue;
-            elements.add(new AndroidElement(child, i));
+            elements.add(new AndroidElement(child, i, mDisplayId));
         }
         return elements;
     }
 
     public AndroidElement getChild(int index) {
-        if(index >= mNodeRoot.getChildCount()) return null;
+        if(index >= mNodeRoot.getChildCount() || index < 0) return null;
+        if (mNodeRoot.getChild(index) == null) return null;
         return new AndroidElement(mNodeRoot.getChild(index), index);
     }
 
