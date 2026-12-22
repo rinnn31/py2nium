@@ -27,6 +27,8 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import io.py2nium.server.gui.utils.Common;
+
 public class ServerInstrumentation {
     static {
         System.loadLibrary("py2nium-jni");
@@ -34,10 +36,22 @@ public class ServerInstrumentation {
 
     Py2niumAutomatorStub stub;
 
+    static int parsePortArgument(Bundle bundle, int defaultPort) {
+        if (bundle == null) {
+            return defaultPort;
+        }
+        String portStr = bundle.getString("port");
+        if (portStr != null) {
+            return Common.parsePort(portStr, defaultPort);
+        }
+        int portInt = bundle.getInt("port", defaultPort);
+        return (portInt >= 1 && portInt <= 65535) ? portInt : defaultPort;
+    }
+
     @Before
     public void setUp() {
         Bundle bundle = InstrumentationRegistry.getArguments();
-        int port = bundle.getInt("port", 8080);
+        int port = parsePortArgument(bundle, 8080);
         String host = bundle.getString("host", "127.0.0.1");
         stub = new Py2niumAutomatorStub(host, port);
         stub.start();

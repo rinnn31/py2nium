@@ -56,11 +56,26 @@
     <string name="start_on_boot_enable">Enable</string>
 
     <!-- Adb Dialog -->
-    <string name="adb_dialog_title">Start with adb</string>
+    <string name="adb_dialog_title">Start with ADB</string>
     <string name="adb_port_text">Port</string>
+    <string name="adb_connect_port_text">Connect Port</string>
+    <string name="adb_connect_port_helper">Optional on Android 11+ (leave blank to auto-detect), or e.g. 5555</string>
+    <string name="adb_connect_port_helper_legacy">ADB TCP port (e.g. 5555 after running \'adb tcpip 5555\')</string>
+    <string name="adb_pair_first_checkbox">Pair device first (Wireless debugging)</string>
+    <string name="adb_pairing_port_text">Pairing Port</string>
     <string name="adb_pairing_text">Pairing Code</string>
+    <string name="adb_pairing_helper">Use the port and 6-digit code from Developer options → Wireless debugging → Pair device with pairing code (different from the connect port).</string>
     <string name="cancel_text">Cancel</string>
     <string name="connect_text">Start server</string>
+
+    <!-- Start Progress Dialog -->
+    <string name="start_dialog_title_running">Starting Server</string>
+    <string name="start_dialog_title_success">Server Started</string>
+    <string name="start_dialog_title_failed">Start Failed</string>
+    <string name="start_dialog_log_label">Process log</string>
+    <string name="copy_log_text">Copy Log</string>
+    <string name="close_text">Close</string>
+    <string name="log_copied_toast">Log copied to clipboard</string>
 
     <!-- Notification -->
     <string name="notification_channel_name">Py2nium Server Channel</string>
