@@ -22,7 +22,7 @@ public class InstallAppCommand extends CommandHandler {
             } else {
                 io.py2nium.server.utils.ApkInstaller.installApk(model);
             }
-            return null;
+            return Py2niumResponse.success(null);
         } catch (Exception e) {
             throw new RuntimeException("Failed to install app", e);
         }
