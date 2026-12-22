@@ -258,14 +258,15 @@ public class TestRunnerService extends Service {
 
         String command;
         if (fromUi) {
+            // Keep the outer adb shell PTY open briefly so nohup can detach before adbd sends SIGHUP.
             command = String.format(
                     Locale.US,
-                    "nohup sh -c 'rm -f %s; am instrument -w -e port %d "
+                    "rm -f %s; nohup sh -c 'am instrument -w -e port %d "
                             + "io.py2nium.server.test/androidx.test.runner.AndroidJUnitRunner "
                             + "</dev/null >%s 2>&1 & sleep 2; "
                             + "am start -n io.py2nium.server/.gui.Py2niumApp "
                             + "--ez show_start_result true --el start_session_id %d "
-                            + "</dev/null >/dev/null 2>&1' </dev/null >/dev/null 2>&1 &",
+                            + "</dev/null >/dev/null 2>&1' </dev/null >/dev/null 2>&1 & sleep 1",
                     INSTR_LOG_PATH, serverPort, INSTR_LOG_PATH, sessionId
             );
         } else {
@@ -273,7 +274,7 @@ public class TestRunnerService extends Service {
                     Locale.US,
                     "nohup am instrument -w -e port %d "
                             + "io.py2nium.server.test/androidx.test.runner.AndroidJUnitRunner "
-                            + "</dev/null >/dev/null 2>&1 &",
+                            + "</dev/null >/dev/null 2>&1 & sleep 1",
                     serverPort
             );
         }
@@ -494,14 +495,40 @@ public class TestRunnerService extends Service {
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             updateStep(fromUi, sessionId, "Auto-discovering ADB wireless port...",
                     "Searching for local ADB service via mDNS (timeout 10s)...");
+            int discoveredPort = 0;
             try {
-                connected = connectionManager.autoConnect(getApplicationContext(), AUTO_CONNECT_TIMEOUT_MS);
+                AdbMdnsDiscovery.Endpoint endpoint = AdbMdnsDiscovery.discover(
+                        getApplicationContext(),
+                        didPair,
+                        AUTO_CONNECT_TIMEOUT_MS,
+                        msg -> appendLog(fromUi, sessionId, msg)
+                );
+                if (endpoint == null) {
+                    if (isCancelled(fromUi, sessionId)) {
+                        return ProviderResult.failure("Cancelled by user", null);
+                    }
+                    return ProviderResult.failure(
+                            didPair
+                                    ? "Pairing succeeded, but auto-detecting the connect port timed out."
+                                    : "Timed out auto-discovering ADB port.",
+                            didPair
+                                    ? "Uncheck 'Pair device first' and enter the port shown under Wireless debugging → IP address & Port."
+                                    : "Ensure Wireless debugging is enabled and enter the port shown under Wireless debugging → IP address & Port."
+                    );
+                }
+                discoveredPort = endpoint.port;
+                appendLog(fromUi, sessionId,
+                        "✓ Discovered ADB service " + endpoint.serviceName + " at " + endpoint.host + ":" + endpoint.port);
+                updateStep(fromUi, sessionId,
+                        "Connecting to ADB (" + endpoint.host + ":" + endpoint.port + ")...",
+                        "Connecting to ADB at " + endpoint.host + ":" + endpoint.port + "...");
+                connected = connectionManager.connect(endpoint.host, endpoint.port);
             } catch (Exception e) {
                 Log.e(TAG, "Failed to auto-connect to adbd", e);
                 if (isCancelled(fromUi, sessionId)) {
                     return ProviderResult.failure("Cancelled by user", null);
                 }
-                return mapConnectException(e, 0, didPair);
+                return mapConnectException(e, discoveredPort, didPair);
             }
         } else {
             return ProviderResult.failure(
@@ -581,7 +608,9 @@ public class TestRunnerService extends Service {
                         didPair
                                 ? "Pairing succeeded, but auto-detecting the connect port timed out."
                                 : "Timed out auto-discovering ADB port.",
-                        "Uncheck 'Pair device first' and enter the port shown under Wireless debugging → IP address & Port."
+                        didPair
+                                ? "Uncheck 'Pair device first' and enter the port shown under Wireless debugging → IP address & Port."
+                                : "Ensure Wireless debugging is enabled and enter the port shown under Wireless debugging → IP address & Port."
                 );
             }
             Thread.currentThread().interrupt();
