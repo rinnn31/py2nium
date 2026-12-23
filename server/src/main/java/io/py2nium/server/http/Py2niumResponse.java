@@ -67,7 +67,7 @@ public class Py2niumResponse {
         if (throwable != null) {
             Error error = new Error();
             error.errorMessage = throwable.getMessage();
-            error.errorType = throwable.getClass().getName();
+            error.errorType = throwable.getClass().getSimpleName();
 
             if (throwable instanceof Py2niumException) {
                 Py2niumException py2niumException = (Py2niumException) throwable;
@@ -87,13 +87,10 @@ public class Py2niumResponse {
     }
 
     public static class Error {
-        @SerializedName("error_message")
         public String errorMessage;
 
-        @SerializedName("error_type")
         public String errorType;
 
-        @SerializedName("metadata")
         public Map<String, Object> metadata;
     }
 }

@@ -17,6 +17,8 @@
 
 package io.py2nium.server.common.exceptions;
 
+import io.netty.handler.codec.http.HttpResponseStatus;
+
 public class UnknowPathException extends Py2niumException {
     public UnknowPathException(String message) {
         super(message);
@@ -24,5 +26,10 @@ public class UnknowPathException extends Py2niumException {
 
     public UnknowPathException() {
         super("Invalid path provided");
+    }
+
+    @Override
+    public HttpResponseStatus getHttpStatus() {
+        return HttpResponseStatus.NOT_FOUND;
     }
 }
