@@ -57,12 +57,14 @@ public class AndroidDevice {
         this.mUiAutomation = UiAutomatorWrapper.getUiAutomation();
         this.mElementsCache = new ElementsCache(1024);
 
+        InteractionController ic = null;
         try {
             Object nativeIC = ReflectionUtils.getField(mUiDevice, "mInteractionController");
-            this.interactionController = new InteractionController(nativeIC);
+            ic = new InteractionController(nativeIC);
         } catch (Exception e) {
             Logger.e(AndroidDevice.class, "Failed to initialize InteractionController", e);
         }
+        this.interactionController = ic;
     }
 
     public ElementsCache getElementsCache() {

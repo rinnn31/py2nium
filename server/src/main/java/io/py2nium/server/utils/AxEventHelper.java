@@ -157,7 +157,7 @@ public class AxEventHelper {
             return events;
         }
     }
-    public boolean waitForEvent(int eventId, int timeout) {
+    public boolean waitForEvent(int eventId, long timeout) {
         Runnable emptyRunnable = () -> {};
         UiAutomation.AccessibilityEventFilter filter = (event) -> {
             return event.getEventType() == eventId;
