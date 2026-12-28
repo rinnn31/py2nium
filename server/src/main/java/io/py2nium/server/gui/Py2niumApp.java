@@ -23,44 +23,40 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.text.SpannableString;
-import android.text.TextPaint;
-import android.text.style.ClickableSpan;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.cardview.widget.CardView;
 import androidx.core.content.ContextCompat;
+import androidx.core.widget.ImageViewCompat;
 import androidx.core.widget.NestedScrollView;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.progressindicator.CircularProgressIndicator;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import io.py2nium.server.R;
-import io.py2nium.server.gui.components.CardInfoItem;
 import io.py2nium.server.gui.core.ServerStartTracker;
 import io.py2nium.server.gui.core.TestRunnerService;
 import io.py2nium.server.gui.utils.Common;
@@ -76,10 +72,21 @@ public class Py2niumApp extends AppCompatActivity {
     private final ExecutorService mExecutor = Executors.newSingleThreadExecutor();
     private final ServerStartTracker.Listener mTrackerListener = this::renderProgressDialog;
 
+    private MaterialCardView mServerStatusCard;
+    private MaterialCardView mStatusIconBadge;
+    private ImageView mStatusIcon;
+    private TextView mStatusTitle;
+    private TextView mStatusSubtitle;
+    private MaterialButton mStopServerBtn;
+    private TextView mStatEndpointValue;
+    private TextView mStatSystemValue;
+    private MaterialButton mAdbConnectBtn;
+    private MaterialButton mRootConnectBtn;
+
     @Nullable
     private AlertDialog mProgressDialog;
-    private ProgressBar mDialogProgress;
-    private CardView mDialogStatusBadge;
+    private CircularProgressIndicator mDialogProgress;
+    private MaterialCardView mDialogStatusBadge;
     private ImageView mDialogStatusIcon;
     private TextView mDialogTitle;
     private TextView mDialogSubtitle;
@@ -94,12 +101,6 @@ public class Py2niumApp extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.application_layout);
-
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
-        ActionBar actionBar = getSupportActionBar();
-        if (actionBar != null) {
-            actionBar.hide();
-        }
 
         initUI();
         checkPy2niumServerExist();
@@ -122,6 +123,7 @@ public class Py2niumApp extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshDashboardStats();
         updateServiceStatusCard(Common.isRunningUnderTest());
     }
 
@@ -142,83 +144,105 @@ public class Py2niumApp extends AppCompatActivity {
     }
 
     private void initUI() {
-        CardInfoItem projectLinkTv = findViewById(R.id.projectLinkTextView);
-        SpannableString projectLinkText = getSpannableGithubString();
-        projectLinkTv.getMainTextView().setText(projectLinkText);
-        projectLinkTv.getMainTextView().setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        mServerStatusCard = findViewById(R.id.serverStatusCard);
+        mStatusIconBadge = findViewById(R.id.statusIconBadge);
+        mStatusIcon = findViewById(R.id.statusIcon);
+        mStatusTitle = findViewById(R.id.statusTitle);
+        mStatusSubtitle = findViewById(R.id.statusSubtitle);
+        mStopServerBtn = findViewById(R.id.stopServerBtn);
+        mStatEndpointValue = findViewById(R.id.statEndpointValue);
+        mStatSystemValue = findViewById(R.id.statSystemValue);
+        mAdbConnectBtn = findViewById(R.id.adbConnectBtn);
+        mRootConnectBtn = findViewById(R.id.rootConnectBtn);
 
         findViewById(R.id.settingBtn).setOnClickListener(this::onSettingBtn_click);
+        findViewById(R.id.endpointStatCard).setOnClickListener(this::onSettingBtn_click);
 
-        findViewById(R.id.adbConnectBtn).setOnClickListener(v -> showAdbConnectionDialog());
-        findViewById(R.id.rootConnectBtn).setOnClickListener(v -> startByRoot());
+        findViewById(R.id.projectLinkRow).setOnClickListener(v -> {
+            Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.github_repo_url)));
+            Intent chooser = Intent.createChooser(browserIntent, "Open with");
+            startActivity(chooser);
+        });
 
-        findViewById(R.id.serverStatusCard).setOnClickListener(v -> {
+        mAdbConnectBtn.setOnClickListener(v -> showAdbConnectionDialog());
+        mRootConnectBtn.setOnClickListener(v -> startByRoot());
+
+        View.OnClickListener stopClickListener = v -> {
             if (!Common.isRunningUnderTest()) {
                 return;
             }
-            new MaterialAlertDialogBuilder(this, R.style.MaterialAlertDialog_Rounded)
-                    .setTitle("Do you want to stop the server?")
-                    .setNegativeButton(R.string.cancel_text, (dialog, which) -> dialog.dismiss())
-                    .setPositiveButton("OK", (dialog, which) -> {
-                        Intent intent = new Intent(TestRunnerService.STOP_ACTION);
-                        intent.setPackage(getPackageName());
-                        sendBroadcast(intent);
-                        dialog.dismiss();
-                    })
-                    .show();
-        });
+            showStopServerDialog();
+        };
+        mServerStatusCard.setOnClickListener(stopClickListener);
+        mStopServerBtn.setOnClickListener(stopClickListener);
 
+        mStatSystemValue.setText("Android " + Build.VERSION.RELEASE + " · API " + Build.VERSION.SDK_INT);
+        refreshDashboardStats();
         updateServiceStatusCard(Common.isRunningUnderTest());
     }
 
-    @NonNull
-    private SpannableString getSpannableGithubString() {
-        SpannableString projectLinkText = new SpannableString("Github");
-        ClickableSpan clickableSpan = new ClickableSpan() {
-            @Override
-            public void onClick(@NonNull View widget) {
-                Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(widget.getContext().getString(R.string.github_repo_url)));
-                Intent chooser = Intent.createChooser(browserIntent, "Open with");
-                startActivity(chooser);
-            }
-
-            @Override
-            public void updateDrawState(@NonNull TextPaint ds) {
-                super.updateDrawState(ds);
-                ds.setUnderlineText(false);
-            }
-        };
-        projectLinkText.setSpan(clickableSpan, 0, projectLinkText.length(), 0);
-        return projectLinkText;
+    private void refreshDashboardStats() {
+        SharedPreferences prefs = getSharedPreferences(SettingsActivity.SETTINGS_NAME, MODE_PRIVATE);
+        int serverPort = getConfiguredServerPort(prefs);
+        mStatEndpointValue.setText("127.0.0.1:" + serverPort);
     }
 
-    private void updateServiceStatusCard(boolean state) {
-        CardInfoItem serviceStateTv = findViewById(R.id.serverStatusCard);
-        CardInfoItem adbConnectBtn = findViewById(R.id.adbConnectBtn);
-        CardInfoItem rootConnectBtn = findViewById(R.id.rootConnectBtn);
+    private void showStopServerDialog() {
+        new MaterialAlertDialogBuilder(this, R.style.MaterialAlertDialog_Rounded)
+                .setTitle(R.string.stop_server_dialog_title)
+                .setMessage(R.string.stop_server_dialog_message)
+                .setNegativeButton(R.string.cancel_text, (dialog, which) -> dialog.dismiss())
+                .setPositiveButton(R.string.stop_server_text, (dialog, which) -> {
+                    Intent intent = new Intent(TestRunnerService.STOP_ACTION);
+                    intent.setPackage(getPackageName());
+                    sendBroadcast(intent);
+                    dialog.dismiss();
+                })
+                .show();
+    }
 
-        if (state) {
-            serviceStateTv.getIconView().setImageResource(R.drawable.running_icon);
-            ((CardView) serviceStateTv.getIconView().getParent())
-                    .setCardBackgroundColor(ContextCompat.getColor(this, R.color.lightGreen));
-            serviceStateTv.getMainTextView().setText(getString(R.string.server_running_status));
-            serviceStateTv.getSubTextView().setText(getString(R.string.running_instrument));
+    private void updateServiceStatusCard(boolean isRunning) {
+        SharedPreferences prefs = getSharedPreferences(SettingsActivity.SETTINGS_NAME, MODE_PRIVATE);
+        int serverPort = getConfiguredServerPort(prefs);
 
-            adbConnectBtn.setClickable(false);
-            rootConnectBtn.setClickable(false);
-            adbConnectBtn.setAlpha(0.5f);
-            rootConnectBtn.setAlpha(0.5f);
+        if (isRunning) {
+            mServerStatusCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_running_container));
+            mServerStatusCard.setStrokeColor(ContextCompat.getColor(this, R.color.status_running_stroke));
+            mStatusIconBadge.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_running_icon_bg));
+            mStatusIcon.setImageResource(R.drawable.ic_status_running);
+            ImageViewCompat.setImageTintList(mStatusIcon,
+                    ColorStateList.valueOf(ContextCompat.getColor(this, R.color.status_running)));
+
+            int onContainer = ContextCompat.getColor(this, R.color.status_running_on_container);
+            mStatusTitle.setText(R.string.server_running_status);
+            mStatusTitle.setTextColor(onContainer);
+            mStatusSubtitle.setText(getString(R.string.running_instrument, serverPort));
+            mStatusSubtitle.setTextColor(onContainer);
+            mStopServerBtn.setVisibility(View.VISIBLE);
+
+            mAdbConnectBtn.setEnabled(false);
+            mRootConnectBtn.setEnabled(false);
+            mAdbConnectBtn.setAlpha(0.45f);
+            mRootConnectBtn.setAlpha(0.45f);
         } else {
-            serviceStateTv.getIconView().setImageResource(R.drawable.stopped_icon);
-            ((CardView) serviceStateTv.getIconView().getParent())
-                    .setCardBackgroundColor(ContextCompat.getColor(this, R.color.lightRed));
-            serviceStateTv.getMainTextView().setText(getString(R.string.server_stopped_status));
-            serviceStateTv.getSubTextView().setText(getString(R.string.stopped_instrument));
+            mServerStatusCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_stopped_container));
+            mServerStatusCard.setStrokeColor(ContextCompat.getColor(this, R.color.status_stopped_stroke));
+            mStatusIconBadge.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_stopped_icon_bg));
+            mStatusIcon.setImageResource(R.drawable.ic_status_stopped);
+            ImageViewCompat.setImageTintList(mStatusIcon,
+                    ColorStateList.valueOf(ContextCompat.getColor(this, R.color.status_stopped)));
 
-            adbConnectBtn.setClickable(true);
-            rootConnectBtn.setClickable(true);
-            adbConnectBtn.setAlpha(1.0f);
-            rootConnectBtn.setAlpha(1.0f);
+            int onContainer = ContextCompat.getColor(this, R.color.status_stopped_on_container);
+            mStatusTitle.setText(R.string.server_stopped_status);
+            mStatusTitle.setTextColor(onContainer);
+            mStatusSubtitle.setText(R.string.stopped_instrument);
+            mStatusSubtitle.setTextColor(onContainer);
+            mStopServerBtn.setVisibility(View.GONE);
+
+            mAdbConnectBtn.setEnabled(true);
+            mRootConnectBtn.setEnabled(true);
+            mAdbConnectBtn.setAlpha(1.0f);
+            mRootConnectBtn.setAlpha(1.0f);
         }
     }
 
@@ -517,7 +541,7 @@ public class Py2niumApp extends AppCompatActivity {
                 mDialogProgress.setVisibility(View.VISIBLE);
                 mDialogStatusBadge.setVisibility(View.GONE);
                 mDialogTitle.setText(getString(R.string.start_dialog_title_running) + " (" + snapshot.methodLabel + ")");
-                mDialogTitle.setTextColor(ContextCompat.getColor(this, R.color.purple_700));
+                mDialogTitle.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
                 mDialogSubtitle.setText(snapshot.currentStep);
                 mDialogResultBanner.setVisibility(View.GONE);
 
@@ -535,16 +559,18 @@ public class Py2niumApp extends AppCompatActivity {
             case SUCCESS:
                 mDialogProgress.setVisibility(View.GONE);
                 mDialogStatusBadge.setVisibility(View.VISIBLE);
-                mDialogStatusBadge.setCardBackgroundColor(ContextCompat.getColor(this, R.color.lightGreen));
-                mDialogStatusIcon.setImageResource(R.drawable.running_icon);
+                mDialogStatusBadge.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_running_icon_bg));
+                mDialogStatusIcon.setImageResource(R.drawable.ic_status_running);
+                ImageViewCompat.setImageTintList(mDialogStatusIcon,
+                        ColorStateList.valueOf(ContextCompat.getColor(this, R.color.status_running)));
                 mDialogTitle.setText(R.string.start_dialog_title_success);
-                mDialogTitle.setTextColor(ContextCompat.getColor(this, R.color.green));
+                mDialogTitle.setTextColor(ContextCompat.getColor(this, R.color.status_running));
                 mDialogSubtitle.setText("Listening on 127.0.0.1:" + snapshot.serverPort);
 
                 mDialogResultBanner.setVisibility(View.VISIBLE);
-                mDialogResultBanner.setCardBackgroundColor(ContextCompat.getColor(this, R.color.lightGreen));
-                mDialogResultBanner.setStrokeColor(ContextCompat.getColor(this, R.color.green));
-                mDialogResultText.setTextColor(ContextCompat.getColor(this, R.color.black));
+                mDialogResultBanner.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_running_container));
+                mDialogResultBanner.setStrokeColor(ContextCompat.getColor(this, R.color.status_running_stroke));
+                mDialogResultText.setTextColor(ContextCompat.getColor(this, R.color.status_running_on_container));
                 mDialogResultText.setText(snapshot.resultSummary);
 
                 mProgressDialog.setCancelable(true);
@@ -563,10 +589,12 @@ public class Py2niumApp extends AppCompatActivity {
             case FAILED:
                 mDialogProgress.setVisibility(View.GONE);
                 mDialogStatusBadge.setVisibility(View.VISIBLE);
-                mDialogStatusBadge.setCardBackgroundColor(ContextCompat.getColor(this, R.color.lightRed));
-                mDialogStatusIcon.setImageResource(R.drawable.stopped_icon);
+                mDialogStatusBadge.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_stopped_icon_bg));
+                mDialogStatusIcon.setImageResource(R.drawable.ic_error_outline);
+                ImageViewCompat.setImageTintList(mDialogStatusIcon,
+                        ColorStateList.valueOf(ContextCompat.getColor(this, R.color.status_stopped)));
                 mDialogTitle.setText(R.string.start_dialog_title_failed);
-                mDialogTitle.setTextColor(ContextCompat.getColor(this, R.color.red));
+                mDialogTitle.setTextColor(ContextCompat.getColor(this, R.color.status_stopped));
                 mDialogSubtitle.setText(snapshot.currentStep);
 
                 StringBuilder banner = new StringBuilder(snapshot.resultSummary);
@@ -574,9 +602,9 @@ public class Py2niumApp extends AppCompatActivity {
                     banner.append("\n\nHint: ").append(snapshot.resultHint.trim());
                 }
                 mDialogResultBanner.setVisibility(View.VISIBLE);
-                mDialogResultBanner.setCardBackgroundColor(ContextCompat.getColor(this, R.color.lightRed));
-                mDialogResultBanner.setStrokeColor(ContextCompat.getColor(this, R.color.red));
-                mDialogResultText.setTextColor(ContextCompat.getColor(this, R.color.black));
+                mDialogResultBanner.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_stopped_container));
+                mDialogResultBanner.setStrokeColor(ContextCompat.getColor(this, R.color.status_stopped_stroke));
+                mDialogResultText.setTextColor(ContextCompat.getColor(this, R.color.status_stopped_on_container));
                 mDialogResultText.setText(banner.toString());
 
                 mProgressDialog.setCancelable(true);

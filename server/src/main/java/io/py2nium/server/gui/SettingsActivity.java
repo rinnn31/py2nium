@@ -22,70 +22,70 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Toast;
 
-import androidx.appcompat.app.ActionBar;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.SwitchCompat;
 
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 
 import io.py2nium.server.R;
 
 public class SettingsActivity extends AppCompatActivity {
     public static final String SETTINGS_NAME = "Py2niumSettings";
 
-    TextInputEditText mServerPortEditText;
+    private TextInputLayout mServerPortLayout;
+    private TextInputEditText mServerPortEditText;
 
-    TextInputEditText mSuBinaryPathEditText;
+    private TextInputLayout mAdbPortLayout;
+    private TextInputEditText mAdbPortEditText;
 
-    TextInputEditText mAdbPortEditText;
-
-    SwitchCompat mStartOnBootSwitch;
-
+    private TextInputEditText mSuBinaryPathEditText;
+    private MaterialSwitch mStartOnBootSwitch;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
 
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
-        ActionBar actionBar = getSupportActionBar();
-        if(actionBar != null) actionBar.hide();
-
+        mServerPortLayout = findViewById(R.id.serverPortLayout);
         mServerPortEditText = findViewById(R.id.serverPort);
+        mAdbPortLayout = findViewById(R.id.adbDefaultPortLayout);
+        mAdbPortEditText = findViewById(R.id.adbDefaultPort);
         mSuBinaryPathEditText = findViewById(R.id.suPath);
         mStartOnBootSwitch = findViewById(R.id.startOnBootSwitch);
-        mAdbPortEditText = findViewById(R.id.adbDefaultPort);
 
         findViewById(R.id.saveBtn).setOnClickListener(this::onSaveBtn_click);
         findViewById(R.id.backBtn).setOnClickListener(v -> finish());
+        findViewById(R.id.startOnBootRow).setOnClickListener(v -> mStartOnBootSwitch.toggle());
 
         loadSettings();
     }
 
     private void onSaveBtn_click(View view) {
+        String serverPortText = getTextTrimmed(mServerPortEditText);
+        Integer serverPort = parseValidPort(serverPortText);
+        if (serverPort == null) {
+            mServerPortLayout.setError("Invalid port number. Must be between 1 and 65535");
+            return;
+        }
+        mServerPortLayout.setError(null);
+
+        String adbPortText = getTextTrimmed(mAdbPortEditText);
+        Integer adbPort = parseValidPort(adbPortText);
+        if (adbPort == null) {
+            mAdbPortLayout.setError("Invalid port number. Must be between 1 and 65535");
+            return;
+        }
+        mAdbPortLayout.setError(null);
+
         SharedPreferences sharedPreferences = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE);
         SharedPreferences.Editor editor = sharedPreferences.edit();
-
-        String serverPortText = mServerPortEditText.getText().toString();
-        int serverPort = serverPortText.isEmpty() ? 0 : Integer.parseInt(serverPortText);
-        if(serverPort < 1 || serverPort > 65535) {
-            mServerPortEditText.setError("Invalid port number. Must be between 1 and 65535");
-            return;
-        }
-
-        String adbPortText = mAdbPortEditText.getText().toString();
-        int adbPort = adbPortText.isEmpty() ? 0 : Integer.parseInt(adbPortText);
-        if(adbPort < 1 || adbPort > 65535) {
-            mAdbPortEditText.setError("Invalid port number. Must be between 1 and 65535");
-            return;
-        }
-
-
         editor.putInt("serverPort", serverPort);
         editor.putInt("adbPort", adbPort);
-        editor.putString("suBinaryPath", mSuBinaryPathEditText.getText().toString());
+        editor.putString("suBinaryPath", getTextTrimmed(mSuBinaryPathEditText));
         editor.putBoolean("startOnBoot", mStartOnBootSwitch.isChecked());
-
         editor.apply();
 
         Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
@@ -98,5 +98,26 @@ public class SettingsActivity extends AppCompatActivity {
         mAdbPortEditText.setText(String.valueOf(sharedPreferences.getInt("adbPort", 5555)));
         mSuBinaryPathEditText.setText(sharedPreferences.getString("suBinaryPath", ""));
         mStartOnBootSwitch.setChecked(sharedPreferences.getBoolean("startOnBoot", false));
+    }
+
+    @NonNull
+    private static String getTextTrimmed(@Nullable TextInputEditText editText) {
+        if (editText == null || editText.getText() == null) {
+            return "";
+        }
+        return editText.getText().toString().trim();
+    }
+
+    @Nullable
+    private static Integer parseValidPort(@NonNull String raw) {
+        if (raw.isEmpty()) {
+            return null;
+        }
+        try {
+            int port = Integer.parseInt(raw);
+            return (port >= 1 && port <= 65535) ? port : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

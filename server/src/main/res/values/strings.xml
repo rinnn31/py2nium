@@ -1,34 +1,44 @@
 <resources>
     <string name="app_name">Py2nium Server</string>
+    <string name="app_short_name">Py2nium</string>
 
     <!-- Server status section -->
-    <string name="server_running_status">Py2nium server is running</string>
-    <string name="server_stopped_status">Py2nium server is stopped</string>
-    <string name="stopped_instrument">Chooses one of the following methods to start server</string>
-    <string name="running_instrument">Taps to stop server</string>
+    <string name="server_running_status">Server Running</string>
+    <string name="server_stopped_status">Server Stopped</string>
+    <string name="stopped_instrument">Choose ADB or Root below to start the automation server</string>
+    <string name="running_instrument">Listening on 127.0.0.1:%1$d</string>
+    <string name="stop_server_text">Stop</string>
+    <string name="stop_server_dialog_title">Stop Py2nium Server?</string>
+    <string name="stop_server_dialog_message">Active automation sessions connected to the server will be disconnected.</string>
+
+    <!-- Dashboard sections & stats -->
+    <string name="section_launch_modes">Launch Modes</string>
+    <string name="section_about">About</string>
+    <string name="stat_endpoint_label">Endpoint</string>
+    <string name="stat_system_label">System</string>
 
     <!-- Log section -->
     <string name="log_title">View server logcat</string>
-    <string name="log_description">Taps to open server logcat</string>
+    <string name="log_description">Tap to open server logcat</string>
 
     <!-- ADB section -->
-    <string name="adb_method_title">Start server through ADB</string>
-    <string name="adb_method_description">
-        By connecting to adb daemon with wireless connection, you can execute command with shell privilege to start the server.
-        Note that in android 11 and later, you cannot connect directly to adbd through tcpip. You need to pair with the device first.
-    </string>
+    <string name="adb_method_title">ADB Wireless</string>
+    <string name="adb_method_description">Connect to local adbd over wireless debugging to start the server with shell privilege. Android 11+ requires one-time pairing.</string>
     <string name="start_text">Start server</string>
+    <string name="start_with_adb_text">Start with ADB</string>
 
     <!-- Root section -->
-    <string name="root_method_title">Start server through root</string>
-    <string name="root_method_description">
-        If your device is rooted, you can start the server though su command. You can also change su binary path in setting.
-    </string>
+    <string name="root_method_title">Superuser (Root)</string>
+    <string name="root_method_description">Launch directly via su binary on rooted devices. Custom su path can be configured in Settings.</string>
+    <string name="start_with_root_text">Start with Root</string>
 
     <!-- Information section -->
     <string name="information_title">Information</string>
-    <string name="information_description">All Py2nium server\'s information</string>
-
+    <string name="information_description">Py2nium server details</string>
+    <string name="about_version_label">Version</string>
+    <string name="about_author_label">Author</string>
+    <string name="about_source_label">GitHub Repository</string>
+    <string name="about_source_sublabel">rinnn31/py2nium</string>
 
     <!-- Log view -->
     <string name="log_view_title">Log view</string>
@@ -39,24 +49,30 @@
 
     <!-- Setting view -->
     <string name="setting_title">Settings</string>
+    <string name="save_text">Save</string>
+    <string name="settings_section_network">Network</string>
+    <string name="settings_section_privilege">Privilege</string>
+    <string name="settings_section_startup">Startup</string>
+
     <string name="su_path_text">Su binary path</string>
-    <string name="su_path_description">Specify valid su binary path on your device. If not specified, app will search binary with \'su\' name in all dir </string>
+    <string name="su_path_description">Leave empty to auto-detect su in system directories, or specify an explicit executable path.</string>
     <string name="su_path_hint">/system/xbin/su</string>
 
     <string name="server_port_text">Server port</string>
-    <string name="server_port_description">The port that server will listen on. It must be in range 1 to 65535</string>
+    <string name="server_port_description">Local HTTP port the automation server listens on (1 – 65535).</string>
     <string name="server_port_hint">8080</string>
 
     <string name="adb_default_port_text">ADB default port</string>
-    <string name="adb_default_port_description">The default port will be used when connecting to adbd through tcpip if not specified. It must be in range 1 to 65535</string>
+    <string name="adb_default_port_description">Fallback TCP port used when connecting to adbd if none is provided (1 – 65535).</string>
     <string name="adb_default_port_hint">5555</string>
 
-    <string name="start_on_boot_text">Start server on boot</string>
-    <string name="start_on_boot_description">Start server automatically when device boot up. It\'s only available when server is started through root or adbd socket</string>
-    <string name="start_on_boot_enable">Enable</string>
+    <string name="start_on_boot_text">Start on boot</string>
+    <string name="start_on_boot_description">Automatically launch the server after device reboot (requires Root or active adbd socket).</string>
+    <string name="start_on_boot_enable">Auto-start server</string>
 
     <!-- Adb Dialog -->
     <string name="adb_dialog_title">Start with ADB</string>
+    <string name="adb_dialog_subtitle">Connect to local wireless debugging daemon</string>
     <string name="adb_port_text">Port</string>
     <string name="adb_connect_port_text">Connect Port</string>
     <string name="adb_connect_port_helper">Optional on Android 11+ (leave blank to auto-detect), or e.g. 5555</string>
@@ -66,13 +82,13 @@
     <string name="adb_pairing_text">Pairing Code</string>
     <string name="adb_pairing_helper">Use the port and 6-digit code from Developer options → Wireless debugging → Pair device with pairing code (different from the connect port).</string>
     <string name="cancel_text">Cancel</string>
-    <string name="connect_text">Start server</string>
+    <string name="connect_text">Start Server</string>
 
     <!-- Start Progress Dialog -->
     <string name="start_dialog_title_running">Starting Server</string>
     <string name="start_dialog_title_success">Server Started</string>
     <string name="start_dialog_title_failed">Start Failed</string>
-    <string name="start_dialog_log_label">Process log</string>
+    <string name="start_dialog_log_label">CONSOLE LOG</string>
     <string name="copy_log_text">Copy Log</string>
     <string name="close_text">Close</string>
     <string name="log_copied_toast">Log copied to clipboard</string>

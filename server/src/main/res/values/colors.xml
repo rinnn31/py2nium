@@ -1,20 +1,77 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
-    <color name="lightRed">#ff7878</color>
-    <color name="lightGreen">#78ff78</color>
-    <color name="lightYellow">#f8ffab</color>
-    <color name="lightBlue">#8ae9ff</color>
-    <color name="gray">#808080</color>
-    <color name="lightGray">#bdbdbd</color>
-    <color name="darkWhite">#f0f0f0</color>
+    <!-- Surface & Canvas (Light) -->
+    <color name="bg_canvas">#F4F6FA</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="surface_card_elevated">#F8FAFC</color>
+    <color name="surface_subtle">#EEF2F6</color>
+    <color name="card_stroke">#E2E8F0</color>
+    <color name="divider_color">#E8EDF3</color>
+    <color name="ripple_subtle">#1A2563EB</color>
+
+    <!-- Primary Accent (Tech Cobalt / Proxy & Magisk style) -->
+    <color name="accent_primary">#2563EB</color>
+    <color name="accent_primary_variant">#1D4ED8</color>
+    <color name="accent_on_primary">#FFFFFF</color>
+    <color name="accent_primary_container">#DBEAFE</color>
+    <color name="accent_on_primary_container">#1E3A8A</color>
+
+    <!-- Text Hierarchy (Light) -->
+    <color name="text_primary">#0F172A</color>
+    <color name="text_secondary">#475569</color>
+    <color name="text_tertiary">#64748B</color>
+
+    <!-- Semantic Status: Running (Emerald) -->
+    <color name="status_running">#16A34A</color>
+    <color name="status_running_container">#DCFCE7</color>
+    <color name="status_running_icon_bg">#BBF7D0</color>
+    <color name="status_running_on_container">#14532D</color>
+    <color name="status_running_stroke">#86EFAC</color>
+
+    <!-- Semantic Status: Stopped / Error (Rose / Coral) -->
+    <color name="status_stopped">#DC2626</color>
+    <color name="status_stopped_container">#FEE2E2</color>
+    <color name="status_stopped_icon_bg">#FECACA</color>
+    <color name="status_stopped_on_container">#7F1D1D</color>
+    <color name="status_stopped_stroke">#FCA5A5</color>
+
+    <!-- Mode Accents -->
+    <color name="adb_accent">#0284C7</color>
+    <color name="adb_container">#E0F2FE</color>
+    <color name="root_accent">#7C3AED</color>
+    <color name="root_container">#EDE9FE</color>
+    <color name="info_accent">#D97706</color>
+    <color name="info_container">#FEF3C7</color>
+
+    <!-- Switch (High contrast OFF & ON states) -->
+    <color name="switch_track_off">#CBD5E1</color>
+    <color name="switch_track_stroke_off">#64748B</color>
+    <color name="switch_thumb_off">#475569</color>
+    <color name="switch_track_on">#2563EB</color>
+    <color name="switch_thumb_on">#FFFFFF</color>
+
+    <!-- Terminal / Log Console (Always dark for high-contrast code/log legibility) -->
+    <color name="terminal_bg">#0D1117</color>
+    <color name="terminal_stroke">#21262D</color>
+    <color name="terminal_text">#E6EDF3</color>
+    <color name="terminal_hint">#8B949E</color>
+
+    <!-- Legacy compatibility aliases -->
+    <color name="purple_200">#93C5FD</color>
+    <color name="purple_500">#2563EB</color>
+    <color name="purple_700">#1D4ED8</color>
+    <color name="teal_200">#0284C7</color>
+    <color name="teal_700">#0369A1</color>
+    <color name="black">#0F172A</color>
+    <color name="white">#FFFFFF</color>
+    <color name="lightRed">#FEE2E2</color>
+    <color name="lightGreen">#DCFCE7</color>
+    <color name="lightYellow">#FEF3C7</color>
+    <color name="lightBlue">#E0F2FE</color>
+    <color name="gray">#64748B</color>
+    <color name="lightGray">#CBD5E1</color>
+    <color name="darkWhite">#EEF2F6</color>
     <color name="transparent">#00000000</color>
-    <color name="green">#3a6e3f</color>
-    <color name="red">#bf2424</color>
+    <color name="green">#16A34A</color>
+    <color name="red">#DC2626</color>
 </resources>
