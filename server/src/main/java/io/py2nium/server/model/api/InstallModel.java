@@ -24,20 +24,11 @@ public class InstallModel extends InputModel {
     @RequiredField
     public String apkPath;
 
-    public Boolean reinstall = false;
-
-    public Boolean allowDowngrade = false;
-
-    public Integer userId = 0;
-
-    public Boolean grantPermissions = true;
+    public String flags;
 
     @Override
     public void validate() {
         super.validate();
-        if (userId != null && userId < 0) {
-            throw new InvalidInputException("Field 'userId' cannot be negative");
-        }
 
         if (apkPath == null || apkPath.trim().isEmpty()) {
             throw new InvalidInputException("Field 'apkPath' cannot be null or empty");

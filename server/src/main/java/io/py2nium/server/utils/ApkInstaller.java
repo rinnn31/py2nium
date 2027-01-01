@@ -17,19 +17,37 @@
 
 package io.py2nium.server.utils;
 
+import android.os.Build;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 
 import io.py2nium.server.common.exceptions.InvalidInputException;
 import io.py2nium.server.model.api.InstallModel;
 
 public class ApkInstaller {
+    private static final Pattern ABI_SPLIT_NAME_PATTERN = Pattern.compile(
+            "(?i)(?:^|[._-])config[._-](arm64[-_]v8a|armeabi[-_]v7a|x86[-_]64|armeabi|x86|mips64|mips)(?:$|[._-])"
+    );
+
     public static void installApk(InstallModel installInfo) throws IOException {
         File apkFile = new File(installInfo.apkPath);
         if (!apkFile.exists() || !apkFile.isFile()) {
@@ -70,7 +88,8 @@ public class ApkInstaller {
             if (files == null || files.length == 0) {
                 throw new IOException("No APK files found in the extracted XApk.");
             }
-            for (File apk : files) {
+            List<File> apksToInstall = selectApksForAbis(files, Build.SUPPORTED_ABIS);
+            for (File apk : apksToInstall) {
                 command.append("\"").append(apk.getAbsolutePath()).append("\" ");
             }
 
@@ -146,18 +165,116 @@ public class ApkInstaller {
         }
     }
 
+    static List<File> selectApksForAbis(File[] apkFiles, String[] supportedAbis) throws IOException {
+        Map<File, String> abiPerApk = new LinkedHashMap<>();
+        Set<String> availableAbis = new LinkedHashSet<>();
+
+        for (File apk : apkFiles) {
+            String abi = detectSingleAbi(apk);
+            abiPerApk.put(apk, abi);
+            if (abi != null) {
+                availableAbis.add(abi);
+            }
+        }
+
+        if (availableAbis.isEmpty()) {
+            return new ArrayList<>(Arrays.asList(apkFiles));
+        }
+
+        String selectedAbi = null;
+        if (supportedAbis != null) {
+            for (String candidate : supportedAbis) {
+                String normalized = normalizeAbi(candidate);
+                if (availableAbis.contains(normalized)) {
+                    selectedAbi = normalized;
+                    break;
+                }
+            }
+        }
+
+        if (selectedAbi == null) {
+            throw new IOException("No compatible ABI APK found. Available ABIs: " + availableAbis
+                    + ", device supported ABIs: " + Arrays.toString(supportedAbis));
+        }
+
+        List<File> selected = new ArrayList<>();
+        for (Map.Entry<File, String> entry : abiPerApk.entrySet()) {
+            String apkAbi = entry.getValue();
+            if (apkAbi == null || selectedAbi.equals(apkAbi)) {
+                selected.add(entry.getKey());
+            }
+        }
+        return selected;
+    }
+
+    private static String detectSingleAbi(File apkFile) {
+        Set<String> abis = new LinkedHashSet<>();
+        try (ZipFile zipFile = new ZipFile(apkFile)) {
+            Enumeration<? extends ZipEntry> entries = zipFile.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (name.startsWith("lib/") && !entry.isDirectory()) {
+                    int nextSlash = name.indexOf('/', 4);
+                    if (nextSlash > 4) {
+                        abis.add(normalizeAbi(name.substring(4, nextSlash)));
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            // Fall back to filename pattern below if APK cannot be read as a zip.
+        }
+
+        if (abis.size() == 1) {
+            return abis.iterator().next();
+        }
+        if (abis.size() > 1) {
+            return null;
+        }
+        return detectAbiFromFileName(apkFile.getName());
+    }
+
+    private static String detectAbiFromFileName(String fileName) {
+        if (fileName == null) {
+            return null;
+        }
+        String baseName = fileName.toLowerCase(Locale.US);
+        if (baseName.endsWith(".apk")) {
+            baseName = baseName.substring(0, baseName.length() - 4);
+        }
+        Matcher matcher = ABI_SPLIT_NAME_PATTERN.matcher(baseName);
+        if (matcher.find()) {
+            return normalizeAbi(matcher.group(1));
+        }
+        return null;
+    }
+
+    private static String normalizeAbi(String rawAbi) {
+        if (rawAbi == null) {
+            return null;
+        }
+        String lower = rawAbi.trim().toLowerCase(Locale.US);
+        switch (lower) {
+            case "arm64_v8a":
+            case "arm64-v8a":
+                return "arm64-v8a";
+            case "armeabi_v7a":
+            case "armeabi-v7a":
+                return "armeabi-v7a";
+            case "x86-64":
+            case "x86_64":
+                return "x86_64";
+            default:
+                return lower;
+        }
+    }
+
     private static void addInstallFlags(StringBuilder out, InstallModel installInfo) {
-        if (Boolean.TRUE.equals(installInfo.reinstall)) {
-            out.append("-r ");
-        }
-        if (Boolean.TRUE.equals(installInfo.allowDowngrade)) {
-            out.append("-d ");
-        }
-        if (Boolean.TRUE.equals(installInfo.grantPermissions)) {
-            out.append("-g ");
-        }
-        if (installInfo.userId != null) {
-            out.append("--user ").append(installInfo.userId).append(" ");
+        if (installInfo.flags != null) {
+            String trimmedFlags = installInfo.flags.trim();
+            if (!trimmedFlags.isEmpty()) {
+                out.append(trimmedFlags).append(" ");
+            }
         }
     }
 }
