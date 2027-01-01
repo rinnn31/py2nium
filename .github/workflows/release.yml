@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Extract release metadata and changelog
+        id: meta
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+          if [[ "$VERSION" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [[ -f CHANGELOG.md ]]; then
+            ESCAPED_VER="${VERSION//./\\.}"
+            awk -v ver="$ESCAPED_VER" '
+              $0 ~ "^## \\[" ver "\\]" { found=1; next }
+              found && /^## \[/ { exit }
+              found { print }
+            ' CHANGELOG.md > release_notes.md
+          fi
+
+          if [[ -s release_notes.md ]] && grep -q '[^[:space:]]' release_notes.md; then
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            rm -f release_notes.md
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit tests and build APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew :server:testDebugUnitTest :server:assembleDebug :server:assembleDebugAndroidTest
+
+      - name: Prepare release APK artifacts
+        run: |
+          mkdir -p release-artifacts
+          cp server/build/outputs/apk/debug/server-universal-debug.apk release-artifacts/py2nium-server.apk
+          cp server/build/outputs/apk/androidTest/debug/server-debug-androidTest.apk release-artifacts/py2nium-server-test.apk
+          ls -lh release-artifacts
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Py2nium ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          body_path: ${{ steps.meta.outputs.has_notes == 'true' && 'release_notes.md' || '' }}
+          generate_release_notes: ${{ steps.meta.outputs.has_notes != 'true' }}
+          files: |
+            release-artifacts/py2nium-server.apk
+            release-artifacts/py2nium-server-test.apk
