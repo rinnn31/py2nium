@@ -1,0 +1,8 @@
+<resources>
+    <item type="id" name="fixture_root" />
+    <item type="id" name="counter_button" />
+    <item type="id" name="edit" />
+    <item type="id" name="touch_area" />
+    <item type="id" name="telemetry" />
+    <item type="id" name="scroll_area" />
+</resources>

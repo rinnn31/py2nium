@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "py2nium"
 include ':server'
+include ':e2e-fixture'
+project(':e2e-fixture').projectDir = file('e2e/fixture')
