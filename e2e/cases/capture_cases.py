@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import tempfile
+from pathlib import Path
 from typing import Any
 
 from harness.assertions import assert_equal, assert_true, parse_png_size
@@ -60,6 +63,23 @@ def test_template_matching(ctx: TestContext) -> None:
             assert_equal(result["imagePath"], template_path)
     finally:
         ctx.adb.shell("run-as", ctx.server_package, "rm", "-rf", cache_dir)
+
+    # Also verify reading an ADB-pushed template from shared external storage (/sdcard/Download).
+    download_dir = "/sdcard/Download/py2nium-e2e"
+    download_template = f"{download_dir}/fixture.png"
+    with tempfile.TemporaryDirectory() as host_dir:
+        local_template = Path(host_dir) / "fixture.png"
+        local_template.write_bytes(base64.b64decode(encoded))
+        try:
+            ctx.adb.shell("mkdir", "-p", download_dir)
+            ctx.adb.run("push", str(local_template), download_template)
+            match_single(imagePath=download_template)
+            for payload in ({"imagePaths": [download_template]}, {"imageFolder": download_dir}):
+                result = ctx.api.post("/capture/match_list", {**payload, "threshold": 0.97}, timeout=30)
+                verify_match(result)
+                assert_equal(result["imagePath"], download_template)
+        finally:
+            ctx.adb.shell("rm", "-rf", download_dir)
 
 
 CASES: tuple[TestCase, ...] = (

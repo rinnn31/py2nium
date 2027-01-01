@@ -47,11 +47,15 @@ public class ImageLocator {
             if (model.encodedImage != null) {
                 byte[] imageBytes = Base64.decode(model.encodedImage, Base64.DEFAULT);
                 templateBitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
+                if (templateBitmap == null) {
+                    throw new RuntimeException("Failed to decode template bitmap from base64 payload");
+                }
             } else {
+                validateReadableFile(model.imagePath);
                 templateBitmap = BitmapFactory.decodeFile(model.imagePath);
-            }
-            if (templateBitmap == null) {
-                throw new RuntimeException("Failed to decode template bitmap from path: " + model.imagePath);
+                if (templateBitmap == null) {
+                    throw new RuntimeException("Failed to decode template bitmap from path: " + model.imagePath);
+                }
             }
 
             result = matchImage(sourceBitmap, templateBitmap, model.findFirstMatchOnly, model.threshold, screenCvProcessingCodes, templateCvProcessingCodes);
@@ -90,25 +94,12 @@ public class ImageLocator {
         String[] templateCvProcessingCodes = model.templateCvProcessingCodes != null ? model.templateCvProcessingCodes.toArray(new String[0]) : new String[0];
         String[] screenCvProcessingCodes = model.screenCvProcessingCodes != null ? model.screenCvProcessingCodes.toArray(new String[0]) : new String[0];
 
-        String[] imagePaths = null;
+        String[] imagePaths;
         if (model.imageFolder != null) {
-            List<String> temp = new ArrayList<>();
-
-            File imageFolder = new File(model.imageFolder);
-            if (imageFolder.exists() && imageFolder.isDirectory()) {
-                File[] imageFiles = imageFolder.listFiles((dir, name) -> {
-                    String fileName = name.toLowerCase(Locale.ROOT);
-                    return fileName.endsWith(".png") || fileName.endsWith(".jpg") || fileName.endsWith(".jpeg");
-                });
-                if (imageFiles != null) {
-                    for (File imageFile : imageFiles) {
-                        temp.add(imageFile.getAbsolutePath());
-                    }
-                }
-            }
-            imagePaths = temp.toArray(new String[0]);
+            imagePaths = listReadableImagesInFolder(model.imageFolder);
         } else {
             imagePaths = model.imagePaths;
+            validateAnyReadableFile(imagePaths);
         }
         if (imagePaths == null || imagePaths.length == 0) {
             throw new RuntimeException("No image paths found");
@@ -145,6 +136,58 @@ public class ImageLocator {
         matchResult.height = Integer.parseInt(parts[4]);
 
         return matchResult;
+    }
+
+    static void validateReadableFile(String imagePath) {
+        File file = new File(imagePath);
+        if (!file.exists()) {
+            throw new RuntimeException("Template image does not exist: " + imagePath);
+        }
+        if (!file.isFile()) {
+            throw new RuntimeException("Template image path is not a file: " + imagePath);
+        }
+        if (!file.canRead()) {
+            throw new RuntimeException("Template image is not readable (check storage permissions): " + imagePath);
+        }
+    }
+
+    static String[] listReadableImagesInFolder(String folderPath) {
+        File folder = new File(folderPath);
+        if (!folder.exists() || !folder.isDirectory()) {
+            throw new RuntimeException("Template image folder does not exist or is not a directory: " + folderPath);
+        }
+        if (!folder.canRead()) {
+            throw new RuntimeException("Template image folder is not readable (check storage permissions): " + folderPath);
+        }
+        File[] imageFiles = folder.listFiles((dir, name) -> {
+            String fileName = name.toLowerCase(Locale.ROOT);
+            return fileName.endsWith(".png") || fileName.endsWith(".jpg") || fileName.endsWith(".jpeg");
+        });
+        if (imageFiles == null) {
+            throw new RuntimeException("Failed to list template image folder (check storage permissions): " + folderPath);
+        }
+        List<String> paths = new ArrayList<>();
+        for (File imageFile : imageFiles) {
+            if (imageFile.isFile() && imageFile.canRead()) {
+                paths.add(imageFile.getAbsolutePath());
+            }
+        }
+        return paths.toArray(new String[0]);
+    }
+
+    static void validateAnyReadableFile(String[] imagePaths) {
+        if (imagePaths == null || imagePaths.length == 0) {
+            return;
+        }
+        for (String path : imagePaths) {
+            if (path != null) {
+                File file = new File(path);
+                if (file.isFile() && file.canRead()) {
+                    return;
+                }
+            }
+        }
+        throw new RuntimeException("No readable template images found (check paths and storage permissions)");
     }
 
     private static native String matchImage(Bitmap sourceBitmap, Bitmap templateBitmap, boolean findFirst, double threshold, String[] screenCvProcessingCodes, String[] templateCvProcessingCodes);

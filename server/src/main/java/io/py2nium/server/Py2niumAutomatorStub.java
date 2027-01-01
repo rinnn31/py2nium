@@ -65,6 +65,7 @@ import io.py2nium.server.handler.elements.SwipeCommand;
 import io.py2nium.server.http.HttpServerImpl;
 import io.py2nium.server.model.AndroidDevice;
 import io.py2nium.server.utils.AxEventHelper;
+import io.py2nium.server.utils.StoragePermissionHelper;
 
 public class Py2niumAutomatorStub {
     private final HttpServerImpl mHttpServer;
@@ -131,6 +132,8 @@ public class Py2niumAutomatorStub {
     }
 
     public void start() {
+        StoragePermissionHelper.ensureStoragePermissions();
+
         Intent intent = new Intent(UiAutomatorWrapper.getAppContext(), Py2niumService.class);
         intent.putExtra("host", mHttpServer.getHost());
         intent.putExtra("port", mHttpServer.getPort());
