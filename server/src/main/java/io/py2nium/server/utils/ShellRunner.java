@@ -17,7 +17,6 @@
 
 package io.py2nium.server.utils;
 
-import android.os.Environment;
 import android.os.ParcelFileDescriptor;
 
 import java.io.File;
@@ -26,7 +25,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicLong;
 
 import io.py2nium.server.core.UiAutomatorWrapper;
 
@@ -35,15 +33,15 @@ import io.py2nium.server.core.UiAutomatorWrapper;
  * to a unique temporary script file and run it with a single shell invocation.
  */
 public class ShellRunner {
-    private static final AtomicLong SCRIPT_COUNTER = new AtomicLong(0);
-
     public static String exec(String command) {
-        File tempDir = new File(Environment.getExternalStorageDirectory(), "py2temp");
-        if (!tempDir.exists()) {
-            tempDir.mkdirs();
-        }
-        File scriptFile = new File(tempDir, "shell_" + System.currentTimeMillis() + "_" + SCRIPT_COUNTER.incrementAndGet() + ".sh");
+        File scriptFile = null;
         try {
+            // Scoped storage permits the app's own external cache without a storage grant.
+            File tempDir = UiAutomatorWrapper.getAppContext().getExternalCacheDir();
+            if (tempDir == null) {
+                throw new IOException("External cache is unavailable for the shell script");
+            }
+            scriptFile = File.createTempFile("py2nium-shell-", ".sh", tempDir);
             try (OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(scriptFile), StandardCharsets.UTF_8)) {
                 writer.write(command);
                 writer.write('\n');
@@ -62,7 +60,9 @@ public class ShellRunner {
             Logger.e(ShellRunner.class, "Failed to execute shell command", e);
             throw new RuntimeException(e);
         } finally {
-            scriptFile.delete();
+            if (scriptFile != null) {
+                scriptFile.delete();
+            }
         }
     }
 }

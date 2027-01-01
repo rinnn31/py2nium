@@ -25,6 +25,7 @@ import androidx.test.uiautomator.UiDevice;
 import java.lang.reflect.Method;
 
 import io.py2nium.server.core.UiAutomatorWrapper;
+import io.py2nium.server.gui.utils.Common;
 import io.py2nium.server.model.api.DeviceInfoModel;
 
 public class DeviceUtils {
@@ -50,6 +51,7 @@ public class DeviceUtils {
         info.product = Build.PRODUCT;
         info.brand = Build.BRAND;
         info.screenSize = screenSize.x + "x" + screenSize.y;
+        info.rooted = Common.hasSuBinary();
 
         return info;
     }

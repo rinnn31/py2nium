@@ -24,7 +24,7 @@ public class DeviceInfoModel {
 
     public String screenSize;
 
-    public Boolean rooted;
+    public boolean rooted;
 
     public String manufacturer;
 

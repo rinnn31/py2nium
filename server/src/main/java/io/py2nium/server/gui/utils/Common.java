@@ -79,6 +79,38 @@ public class Common {
         return suPath;
     }
 
+    /** Detect a visible executable su without starting a process or requesting root. */
+    public static boolean hasSuBinary() {
+        for (String path : SU_BINARY_PATHS) {
+            if (isExecutableFile(new File(path))) {
+                return true;
+            }
+        }
+        String path;
+        try {
+            path = System.getenv("PATH");
+        } catch (SecurityException ignored) {
+            return false;
+        }
+        if (path != null) {
+            for (String entry : path.split(File.pathSeparator)) {
+                File directory = new File(entry);
+                if (directory.isAbsolute() && isExecutableFile(new File(directory, "su"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isExecutableFile(File file) {
+        try {
+            return file.isFile() && file.canExecute();
+        } catch (SecurityException ignored) {
+            return false;
+        }
+    }
+
     public static boolean isBinaryExist(String path) {
         File file = new File(path);
         return file.exists() && file.canExecute();

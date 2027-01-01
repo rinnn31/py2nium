@@ -60,6 +60,9 @@ public class AxEventHelper {
 
     private AxEventHelper() {
         mEvents = new ArrayDeque<>();
+        // UiDevice installs its query listener on construction. Initialize it first so
+        // its first use cannot replace the server's single UiAutomation listener.
+        UiAutomatorWrapper.getUiDevice();
         mUiAutomation = UiAutomatorWrapper.getUiAutomation();
 
         mUiAutomation.setOnAccessibilityEventListener((event) -> {
@@ -174,4 +177,3 @@ public class AxEventHelper {
         }
     }
 }
-

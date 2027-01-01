@@ -123,7 +123,10 @@ public class AndroidElement {
         return getAttributeValue(attribute);
     }
 
-    public boolean performAction(int action, Map<String, Object> args) {
+    public boolean performAction(int action, @Nullable Map<String, Object> args) {
+        if (args == null || args.isEmpty()) {
+            return mNodeRoot.performAction(action);
+        }
         Bundle bundle = new Bundle();
         for(Map.Entry<String, Object> entry : args.entrySet()) {
             if(entry.getValue() instanceof String) {
@@ -208,7 +211,7 @@ public class AndroidElement {
     }
 
     public boolean fling(Direction direction, @Nullable Integer speed ) {
-        Rect bound = AxNodeHelper.getBounds(mNodeRoot);
+        Rect bound = getVisibleBoundsForGestures();
         GestureController controller = AndroidDevice.getInstance().getGestureController(mDisplayId);
 
         return controller.fling(bound, direction, speed);
